@@ -145,7 +145,7 @@ export class Bcp008View {
 
   private row(attr: string, open: boolean, s: number, name: string, sub: string, forced = false): string {
     return `<div class="dv-row b8-row${open ? ' dv-open' : ''}${s > 0 ? ' dv-live' : ''}${forced ? ' b8-forced' : ''}" ${attr} title="${esc(`${name} · ${WORD[s] ?? s}${sub ? ` · ${sub}` : ''}`)}">
-      ${light(s)}<span class="dv-strip"><span class="dv-name">${esc(name)}</span><span class="dv-sub">${esc(sub)}</span></span></div>`;
+      <span class="dv-strip"><span class="dv-name">${esc(name)}</span><span class="dv-sub">${esc(sub)}</span></span>${light(s).replace('b8-light', 'b8-light b8-tall')}</div>`;
   }
 
   /** One domain on the card: its light, name, message and counter (and the FORCE keys on the generator). */

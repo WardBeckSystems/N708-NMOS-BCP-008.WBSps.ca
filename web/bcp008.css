@@ -8,8 +8,11 @@
 .b8-keys .dv-key { flex: 1 1 0; min-width: 0; padding: 3px 5px; }
 .b8-keys .dv-key.b8-warn { color: #1c1200; background: #f59e0b; border-color: #f59e0b; box-shadow: 0 0 6px rgba(245, 158, 11, 0.7); }
 .b8-mod .nmos-mode { padding: 2px 0; }
-.b8-rows { flex: 1 1 auto; min-height: 0; }
-.b8-row { gap: 6px; }
+.b8-rows { flex: 1 1 0; min-height: 40%; }
+/* a row: its strip, and the traffic light standing where an M498 has its square key (red top, green bottom) */
+.dv-m498 .b8-row { grid-template-columns: minmax(0, 1fr) auto; }
+.b8-light.b8-tall { flex-direction: column; justify-content: center; gap: 2px; padding: 3px; }
+.b8-light.b8-tall i { width: 11px; height: 11px; flex: none; }
 .b8-row.b8-forced .dv-name::after { content: ' · FORCED'; color: #f59e0b; }
 
 /* the traffic light: three lamps across, the one for the status lit */
@@ -23,7 +26,7 @@
 /* the opened monitor */
 .b8-card:empty { display: none; }
 .b8-card {
-  flex: none; max-height: 45%; overflow: auto; box-sizing: border-box; margin-top: 4px; padding: 2px 4px;
+  flex: 0 1 auto; min-height: 0; overflow: auto; box-sizing: border-box; margin: 4px 0 26px; padding: 2px 4px;
   background: var(--wbs-strip, #f4f1e6); color: var(--wbs-strip-ink, #111); border: 1px solid var(--wbs-strip-edge, #9a968a);
   font: 600 0.58rem/1.35 ui-monospace, monospace;
 }
