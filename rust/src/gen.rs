@@ -164,6 +164,12 @@ fn iface() -> Option<String> {
     .clone()
 }
 
+/// A time of day, UTC (a message that does not change every second).
+fn clock(t: f64) -> String {
+    let s = t.max(0.0) as u64 % 86_400;
+    format!("{:02}:{:02}:{:02} UTC", s / 3600, s / 60 % 60, s % 60)
+}
+
 /// The link: the host interface's carrier.
 fn link() -> Reading {
     let Some(n) = iface() else { return Reading::new(HEALTHY, None) };
@@ -308,6 +314,15 @@ impl Sampler {
             }
         }
         self.heads(&flows, now);
+        // the flows something reads: routed to a destination, or read by a device that is on (a generator nobody reads
+        // sleeps: that is idle, not unhealthy)
+        let mut read: std::collections::HashSet<String> = outputs.iter().flat_map(|o| o["inputs"].as_array().into_iter().flatten())
+            .filter_map(|v| v.as_str().map(String::from)).collect();
+        for (_, devs) in &self.modules {
+            for d in devs.iter().filter(|d| d.on) {
+                read.extend(d.reads.iter().cloned());
+            }
+        }
         self.seen.retain(|k, _| flows.contains(k));
         let link = link();
         let sync = Reading::new(INACTIVE, None);
@@ -355,10 +370,12 @@ impl Sampler {
         // senders: every flow
         for f in &ids {
             let s = self.seen.get(f).cloned().unwrap_or_default();
-            let essence = if !s.ever {
+            let wanted = read.contains(f);
+            let active = s.ever && (!s.stopped || wanted);
+            let essence = if !active {
                 Reading::new(INACTIVE, None)
             } else if s.stopped {
-                Reading::new(UNHEALTHY, Some(format!("no essence: not written for {:.0} s", now - s.moved)))
+                Reading::new(UNHEALTHY, Some(format!("not written since {}, and it is read", clock(s.moved))))
             } else {
                 Reading::ok()
             };
@@ -367,7 +384,7 @@ impl Sampler {
             out.push((
                 format!("tx:{f}"), "senders", format!("tx-{}", role(f)), self.label(f), sub,
                 Some(("sender", uuid(&format!("wbs-console-sender:{host}:{f}")))), Class::Sender,
-                Raw { active: s.ever, domains: [link.clone(), Reading::ok(), sync.clone(), essence], sync_source: Some("internal".into()),
+                Raw { active, domains: [link.clone(), Reading::ok(), sync.clone(), essence], sync_source: Some("internal".into()),
                       lost: vec![("stops".into(), s.stops)], late: Vec::new() },
             ));
         }
@@ -378,7 +395,7 @@ impl Sampler {
             let on: Vec<&wbs_plugin::Device> = devs.iter().filter(|d| d.on).collect();
             let writes: Vec<String> = on.iter().flat_map(|d| d.writes.iter()).filter(|f| self.seen.contains_key(*f)).cloned().collect();
             let reads: Vec<String> = on.iter().flat_map(|d| d.reads.iter()).filter(|f| self.seen.contains_key(*f)).cloned().collect();
-            let wdown: Vec<String> = writes.iter().filter(|f| !self.running(f)).cloned().collect::<Vec<_>>().iter().map(|f| self.label(f)).collect();
+            let wdown: Vec<String> = writes.iter().filter(|f| !self.running(f) && read.contains(*f)).cloned().collect::<Vec<_>>().iter().map(|f| self.label(f)).collect();
             let rdown: Vec<String> = reads.iter().filter(|f| !self.running(f)).cloned().collect::<Vec<_>>().iter().map(|f| self.label(f)).collect();
             let few = |v: &[String]| if v.len() > 3 { format!("{} and {} more", v[..3].join(", "), v.len() - 3) } else { v.join(", ") };
             let r = if !writes.is_empty() && wdown.len() == writes.len() {
