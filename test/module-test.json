@@ -1,0 +1,7 @@
+{
+  "rust": {"crates": ["wbs-bcp008", "wbs-is12"]},
+  "api": [
+    {"path": "/api/bcp008", "keys": ["generator", "monitor", "events"]},
+    {"path": "/api/bcp008/monitors"}
+  ]
+}
