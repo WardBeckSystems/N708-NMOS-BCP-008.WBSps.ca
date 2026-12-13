@@ -1,37 +1,47 @@
 // Copyright (c) 2016 Tony Kuzub, contributor and maintainer (i@like.audio). Licensed under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0). Ward-Beck Systems is a trademark (Ward-Beck.com - Ward-Beck.ca).
-//! One BCP-008 status monitor's rules, as the spec lays them down (BCP-008-01 receivers, BCP-008-02 senders), on the
-//! raw readings the generator takes:
+//! The rules of one BCP-008 status monitor, as the specification gives them (BCP-008-01 receivers, BCP-008-02
+//! senders). The rules apply to the raw readings that the generator takes:
 //!
-//! - Activation (the thing goes active): the statuses that can be Inactive go straight to Healthy, and anything less
-//!   healthy is held back for statusReportingDelay (3 s unless set). With autoResetCountersAndMessages (on by default),
-//!   every counter and message is reset.
-//! - Then a status that gets worse is reported at once; one that gets better must stay better for the delay first.
-//! - Deactivation: overall and the statuses that can be Inactive go Inactive at once.
+//! - Activation (the item becomes active): the statuses that can be Inactive go directly to Healthy. A less healthy
+//!   status waits for statusReportingDelay (3 s, if not set). With autoResetCountersAndMessages (on by default), each
+//!   counter and message is reset.
+//! - After that, a status that becomes worse shows at once. A status that becomes better must stay better for the
+//!   delay first.
+//! - Deactivation: overall and the statuses that can be Inactive become Inactive at once.
 //! - A transition counter counts each step to a less healthy status (not to or from Inactive / NotUsed).
 //! - overallStatus is the least healthy domain (link AllUp/SomeDown/AllDown as Healthy/PartiallyHealthy/Unhealthy;
-//!   Inactive and NotUsed count for nothing); its message names the cause, "Previously: …" once it has recovered.
+//!   Inactive and NotUsed do not count). Its message gives the cause, and "Previously: …" after the recovery.
+//!
+//! Why a separate file: the rules are one job, with no I/O, so that the tests can step them in time. Used by gen.rs
+//! and sample.rs (the readings) and lib.rs (Set, the methods, the forces).
 
 use serde_json::{json, Map, Value};
 
-/// NcOverallStatus, NcConnectionStatus, NcTransmissionStatus, NcStreamStatus, NcEssenceStatus (0 Inactive),
-/// NcSynchronizationStatus (0 NotUsed), NcLinkStatus (1 AllUp, 2 SomeDown, 3 AllDown).
+/// Status 0: Inactive in NcOverallStatus, NcConnectionStatus, NcTransmissionStatus, NcStreamStatus and NcEssenceStatus;
+/// NotUsed in NcSynchronizationStatus. NcLinkStatus has no 0 (1 AllUp, 2 SomeDown, 3 AllDown).
+///
+/// Why: all BCP-008 status enums share these numbers.
 pub const INACTIVE: u8 = 0;
+/// Status 1: Healthy (AllUp for the link). Why: see INACTIVE.
 pub const HEALTHY: u8 = 1;
+/// Status 2: PartiallyHealthy (SomeDown for the link). Why: see INACTIVE.
 pub const PARTIAL: u8 = 2;
+/// Status 3: Unhealthy (AllDown for the link). Why: see INACTIVE.
 pub const UNHEALTHY: u8 = 3;
 
-/// What kind of monitor: the class it is served as.
+/// The kind of monitor: the class that IS-12 serves it as. Why: the class sets the domains and the properties.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Class {
-    /// NcReceiverMonitor [1, 2, 2, 1]
+    /// NcReceiverMonitor [1, 2, 2, 1].
     Receiver,
-    /// NcSenderMonitor [1, 2, 2, 2]
+    /// NcSenderMonitor [1, 2, 2, 2].
     Sender,
-    /// NcStatusMonitor [1, 2, 2]: overall only (a Tap module, a rack)
+    /// NcStatusMonitor [1, 2, 2]: overall only (a Tap module, a rack).
     Status,
 }
 
 impl Class {
+    /// Gives the class id as JSON. Why: IS-12 and the face show the class id.
     pub fn id(self) -> Value {
         match self {
             Class::Receiver => json!([1, 2, 2, 1]),
@@ -39,7 +49,9 @@ impl Class {
             Class::Status => json!([1, 2, 2]),
         }
     }
-    /// The domains' names, in property order (4p1 link, 4p4, 4p7 sync, 4p11).
+    /// Gives the names of the domains, in property order (4p1 link, 4p4, 4p7 sync, 4p11).
+    ///
+    /// Why: a force names a domain, and the overall message names the domain at fault.
     pub fn domains(self) -> [&'static str; 4] {
         match self {
             Class::Sender => ["link", "transmission", "sync", "essence"],
@@ -48,20 +60,21 @@ impl Class {
     }
 }
 
-/// How a domain's numbers read.
+/// How the numbers of a domain read. Why: Inactive and NotUsed are neutral, but a link has no neutral value.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Ladder {
-    /// 0 Inactive … 3 Unhealthy
+    /// 0 Inactive … 3 Unhealthy.
     Activity,
-    /// 1 AllUp … 3 AllDown (no Inactive)
+    /// 1 AllUp … 3 AllDown (no Inactive).
     Link,
-    /// 0 NotUsed … 3 Unhealthy
+    /// 0 NotUsed … 3 Unhealthy.
     Sync,
 }
 
+/// The ladder of each domain, in property order. Why: step() reads each domain on its own ladder.
 const LADDERS: [Ladder; 4] = [Ladder::Link, Ladder::Activity, Ladder::Sync, Ladder::Activity];
 
-/// A reading: a status and why.
+/// A reading: a status and its message. Why: the sampler and the forces give readings to the rules.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Reading {
     pub status: u8,
@@ -69,37 +82,42 @@ pub struct Reading {
 }
 
 impl Reading {
+    /// Gives a reading. Why: a short form for the sampler and the forces.
     pub fn new(status: u8, message: impl Into<Option<String>>) -> Reading {
         Reading { status, message: message.into() }
     }
+    /// Gives a Healthy reading with no message. Why: most domains are Healthy.
     pub fn ok() -> Reading {
         Reading::new(HEALTHY, None)
     }
 }
 
-/// What the generator read for one monitor, this moment.
+/// What the generator read for one monitor at this moment. Why: Machine::step takes it.
 #[derive(Clone, Debug, Default)]
 pub struct Raw {
-    /// active: IS-05 master_enable (a receiver with something routed, a flow being written, a module with a device on)
+    /// Active, as IS-05 master_enable (a receiver with something routed, a flow that is written, a module with a device on).
     pub active: bool,
-    /// link, connection | transmission, sync, stream | essence (receiver / sender); for a Status monitor only [1] counts
+    /// link, connection | transmission, sync, stream | essence (receiver / sender). For a Status monitor, only [1] counts.
     pub domains: [Reading; 4],
     pub sync_source: Option<String>,
-    /// lost / late packet counters (receiver), transmission error counters (sender): totals since the Tap started
+    /// The lost / late packet counters (receiver) and transmission error counters (sender): totals since the Tap started.
     pub lost: Vec<(String, u64)>,
     pub late: Vec<(String, u64)>,
 }
 
+/// The state of one domain between readings. Why: a better status must wait for the delay.
 #[derive(Clone, Debug, Default)]
 struct Domain {
     status: u8,
     message: Option<String>,
     counter: u64,
-    /// a better status waiting out the delay: (status, since, message)
+    /// A better status that waits for the delay: (status, since).
     pending: Option<(u8, f64)>,
 }
 
-/// One monitor's state between readings.
+/// The state of one monitor between readings.
+///
+/// Why: the BCP-008 rules depend on the time since activation and on the last status.
 #[derive(Clone, Debug)]
 pub struct Machine {
     pub class: Class,
@@ -112,30 +130,36 @@ pub struct Machine {
     sync_source: Option<String>,
     lost: Vec<(String, u64)>,
     late: Vec<(String, u64)>,
-    /// counters at the last reset (subtracted)
+    /// The counters at the last reset. The served counters subtract them.
     base: Vec<(String, u64)>,
 }
 
+/// Tells if a status is neutral (Inactive or NotUsed) on its ladder. Why: a neutral status is not a fault.
 fn neutral(s: u8, l: Ladder) -> bool {
     l != Ladder::Link && s == INACTIVE
 }
 
+/// Gives the message with "Previously: " in front, once. Why: BCP-008 keeps the cause after a recovery.
 fn previously(m: &Option<String>) -> Option<String> {
     m.as_ref().map(|m| if m.starts_with("Previously: ") { m.clone() } else { format!("Previously: {m}") })
 }
 
 impl Machine {
+    /// Gives a new, inactive monitor state. Why: the generator makes one for each new monitor.
     pub fn new(class: Class, delay: u32, auto_reset: bool) -> Machine {
         let mut doms: [Domain; 4] = Default::default();
         doms[0].status = HEALTHY;
         Machine { class, delay, auto_reset, active: false, activated: 0.0, overall: Domain::default(), doms, sync_source: None, lost: Vec::new(), late: Vec::new(), base: Vec::new() }
     }
 
+    /// Tells if the monitor is active. Why: the face and IS-12 show it.
     pub fn active(&self) -> bool {
         self.active
     }
 
-    /// Every counter and message back to nothing (ResetCountersAndMessages, or activation with autoReset).
+    /// Sets each counter and message back to nothing.
+    ///
+    /// Why: ResetCountersAndMessages, RESET on the face, and an activation with autoReset call it.
     pub fn reset(&mut self) {
         self.overall.message = None;
         self.overall.counter = 0;
@@ -146,7 +170,9 @@ impl Machine {
         self.base = self.lost.iter().chain(self.late.iter()).map(|(n, v)| (n.clone(), *v)).collect();
     }
 
-    /// One domain toward `r` under the rules (worse at once, better after the delay, held healthy just after activation).
+    /// Moves one domain toward `r` by the rules: worse at once, better after the delay, Healthy just after activation.
+    ///
+    /// Why: each domain and the overall status of a Status monitor follow the same rules.
     fn step_domain(d: &mut Domain, r: &Reading, l: Ladder, now: f64, delay: f64, grace: bool) {
         let (cur, want) = (d.status, r.status);
         let apply = |d: &mut Domain, s: u8| {
@@ -169,7 +195,7 @@ impl Machine {
             }
             return;
         }
-        // just activated: a status that can be Inactive shows Healthy, anything worse waits
+        // Just activated: a status that can be Inactive shows Healthy. A worse status waits.
         if grace && l == Ladder::Activity && want > HEALTHY {
             if cur != HEALTHY {
                 apply(d, HEALTHY);
@@ -191,11 +217,13 @@ impl Machine {
         }
     }
 
-    /// Take a reading at `now` (seconds).
+    /// Takes a reading at `now` (seconds): activation, deactivation, each domain, then the overall status.
+    ///
+    /// Why: the generator calls it for each monitor after each reading.
     pub fn step(&mut self, raw: &Raw, now: f64) {
         let delay = self.delay as f64;
         if raw.active && !self.active {
-            // activation
+            // Activation.
             self.active = true;
             self.activated = now;
             if self.auto_reset {
@@ -212,7 +240,7 @@ impl Machine {
             self.overall.status = HEALTHY;
             self.overall.pending = None;
         } else if !raw.active && self.active {
-            // deactivation: at once, no delay
+            // Deactivation: at once, with no delay.
             self.active = false;
             for (d, l) in self.doms.iter_mut().zip(LADDERS) {
                 if l == Ladder::Activity {
@@ -234,7 +262,7 @@ impl Machine {
             return;
         }
         for (i, l) in LADDERS.iter().enumerate() {
-            // link and sync are watched whether active or not; the others only while active
+            // Link and sync are read when active and when not active. The others only while active.
             if *l == Ladder::Activity && !self.active {
                 continue;
             }
@@ -243,7 +271,7 @@ impl Machine {
         if !self.active {
             return;
         }
-        // overall: the least healthy domain
+        // Overall: the least healthy domain.
         let worst = self.doms.iter().zip(LADDERS).filter(|(d, l)| !neutral(d.status, *l)).map(|(d, _)| d.status).max().unwrap_or(HEALTHY);
         let why: Vec<String> = self
             .doms
@@ -264,6 +292,7 @@ impl Machine {
         o.status = worst;
     }
 
+    /// Gives the counters as NcCounter JSON, less the values at the last reset. Why: the counter methods give them.
     fn counters(&self, list: &[(String, u64)]) -> Value {
         json!(list
             .iter()
@@ -274,15 +303,18 @@ impl Machine {
             .collect::<Vec<_>>())
     }
 
-    /// GetLostPacketCounters / GetLatePacketCounters / GetTransmissionErrorCounters.
+    /// Gives the lost packet counters (receiver) or transmission error counters (sender).
+    ///
+    /// Why: GetLostPacketCounters and GetTransmissionErrorCounters.
     pub fn lost_counters(&self) -> Value {
         self.counters(&self.lost)
     }
+    /// Gives the late packet counters. Why: GetLatePacketCounters.
     pub fn late_counters(&self) -> Value {
         self.counters(&self.late)
     }
 
-    /// The properties by id ("3p1" …), as IS-12 serves them.
+    /// Gives the properties by id ("3p1" …), as IS-12 serves them. Why: IS-12 Get and the monitor rows read them.
     pub fn props(&self) -> Map<String, Value> {
         let mut m = Map::new();
         m.insert("3p1".into(), json!(self.overall.status));
@@ -302,8 +334,10 @@ impl Machine {
         m
     }
 
-    /// The traffic lights in words, for the face: {overall, link, connection|transmission, sync, stream|essence} each
+    /// Gives the traffic lights by name: {overall, link, connection|transmission, sync, stream|essence}, each
     /// {status, message, counter}.
+    ///
+    /// Why: the face reads names, not property ids.
     pub fn lights(&self) -> Value {
         let mut m = Map::new();
         m.insert("overall".into(), json!({"status": self.overall.status, "message": self.overall.message, "counter": self.overall.counter}));
@@ -330,17 +364,17 @@ mod tests {
         let mut m = Machine::new(Class::Receiver, 3, true);
         m.step(&raw(false, 1), 0.0);
         assert_eq!(m.props()["3p1"], 0);
-        // activated unhealthy: Healthy for the delay
+        // Activated Unhealthy: Healthy for the delay.
         m.step(&raw(true, 3), 10.0);
         assert_eq!(m.props()["4p4"], 1);
         m.step(&raw(true, 3), 12.9);
         assert_eq!(m.props()["4p4"], 1);
-        // after the delay: worse at once
+        // After the delay: worse at once.
         m.step(&raw(true, 3), 13.1);
         assert_eq!((m.props()["4p4"].clone(), m.props()["3p1"].clone()), (json!(3), json!(3)));
         assert_eq!(m.props()["4p6"], 1);
         assert_eq!(m.props()["3p2"], "connection: lost: A");
-        // better: held for 3 s
+        // Better: held for 3 s.
         m.step(&raw(true, 1), 20.0);
         assert_eq!(m.props()["4p4"], 3);
         m.step(&raw(true, 1), 23.0);
@@ -348,10 +382,10 @@ mod tests {
         assert_eq!(m.props()["4p5"], "Previously: lost: A");
         assert_eq!(m.props()["3p1"], 1);
         assert_eq!(m.props()["3p2"], "Previously: connection: lost: A");
-        // deactivation: Inactive at once, counter untouched
+        // Deactivation: Inactive at once. The counter does not change.
         m.step(&raw(false, 3), 24.0);
         assert_eq!((m.props()["3p1"].clone(), m.props()["4p4"].clone(), m.props()["4p6"].clone()), (json!(0), json!(0), json!(1)));
-        // activation again: autoReset clears counters and messages
+        // Activation again: autoReset clears the counters and the messages.
         m.step(&raw(true, 1), 30.0);
         assert_eq!((m.props()["4p6"].clone(), m.props()["4p5"].clone()), (json!(0), Value::Null));
     }

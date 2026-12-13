@@ -1,26 +1,40 @@
 // Copyright (c) 2016 Tony Kuzub, contributor and maintainer (i@like.audio). Licensed under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0). Ward-Beck Systems is a trademark (Ward-Beck.com - Ward-Beck.ca).
-//! AMWA NMOS BCP-008, traffic-light status (BCP-008-01 receivers, BCP-008-02 senders; user, 2026-12-12: "under nmos
-//! I would like a NMOS BCP-008 Traffic-Light Status … monitoring and status generator. two new modules").
+//! AMWA NMOS BCP-008 traffic-light status (BCP-008-01 receivers, BCP-008-02 senders).
 //!
-//! GENERATOR (gen.rs): a status monitor for every receiver, transmitter, Tap module and rack on screen, by BCP-008's
-//! rules (status.rs). NMOS IS-12 serves them as objects of this module's device on its node (:9014,
-//! ws://<host>:9014/x-nmos/ncp/v1.0/bcp008): NcReceiverMonitor, NcSenderMonitor, NcStatusMonitor, in a block each of
-//! receivers, senders, modules, racks; touchpoints = the IS-04 receiver / sender / device they watch.
-//! MONITOR (watch.rs): every BCP-008 monitor heard on the IS-12 controls NMOS IS-12 finds, subscribed, live.
+//! Why: the user asked for it (user, 2026-12-12: "under nmos I would like a NMOS BCP-008 Traffic-Light Status …
+//! monitoring and status generator. two new modules").
 //!
-//! GET  /api/bcp008                 {generator: {delay, monitors}, monitor: {devices, looked, states}, events}
-//! GET  /api/bcp008/monitors        the generator's monitors (NMOS IS-12 builds its objects from them)
-//! GET  /api/bcp008/monitor?key=    one: {props: {"3p1": …}, touchpoints}
-//! POST /api/bcp008  {"delay": s} (every monitor) | {"set": {key, id: "3p3"|"4p14", value}} | {"call": {key, method}}
-//!                   | {"reset": key | "*"} | {"force": {key, domain, status: 0-3 | null, message?}} | {"unforce": true}
-//!                   | {"rack": {slot, name, modules, alarms: [..]}} | {"remote_reset": {href, oid}}
-//! Saved in bcp008.json beside the log: the delays and autoReset settings (the forces are not kept).
+//! This file holds the API, the event list, the devices list and the start. Other files:
+//! - gen.rs: the GENERATOR. It keeps a status monitor for each receiver, transmitter, Tap module and rack on screen.
+//! - sample.rs: the generator's readings of the Tap (flows, router, modules).
+//! - status.rs: the BCP-008 rules of one monitor.
+//! - watch.rs: the MONITOR. It subscribes to each BCP-008 monitor on the IS-12 controls that NMOS IS-12 finds.
+//! - store.rs: the settings in bcp008.json.
+//! - plugin.rs: the plugin that connects the crate to the Tap host.
+//!
+//! NMOS IS-12 serves the generator's monitors as objects of this module's device on its node (:9014,
+//! ws://<host>:9014/x-nmos/ncp/v1.0/bcp008). The classes are NcReceiverMonitor, NcSenderMonitor and NcStatusMonitor.
+//! There is one block each for receivers, senders, modules and racks. The touchpoints are the IS-04 receiver, sender or
+//! device that each monitor watches.
+//!
+//! API:
+//! - GET  /api/bcp008: {generator: {delay, monitors}, monitor: {devices, looked, states}, events}
+//! - GET  /api/bcp008/monitors: the generator's monitors (NMOS IS-12 builds its objects from them)
+//! - GET  /api/bcp008/monitor?key=: one monitor: {props: {"3p1": …}, touchpoints}
+//! - POST /api/bcp008: {"delay": s} (each monitor) | {"set": {key, id: "3p3"|"4p14", value}} | {"call": {key, method}}
+//!   | {"reset": key | "*"} | {"force": {key, domain, status: 0-3 | null, message?}} | {"unforce": true}
+//!   | {"rack": {slot, name, modules, alarms: [..]}} | {"remote_reset": {href, oid}}
+//!
+//! The Tap keeps the delays and the autoReset settings in bcp008.json beside the log. It does not keep the forces.
 
 pub mod gen;
 pub mod plugin;
+mod sample;
 pub mod status;
+mod store;
 pub mod watch;
 pub use plugin::plug;
+pub(crate) use store::saved;
 
 use serde_json::{json, Map, Value};
 use std::collections::VecDeque;
@@ -28,9 +42,14 @@ use std::sync::Mutex;
 use wbs_common::now_f64;
 
 use status::Reading;
+use store::save;
 
+/// The last 60 events (time, text). Why: the face shows what changed, and the log has each event too.
 static EVENTS: Mutex<VecDeque<(f64, String)>> = Mutex::new(VecDeque::new());
 
+/// Adds an event to the list and to the log. Keeps the last 60.
+///
+/// Why: a change of delay, a reset or a force must show on the face.
 pub(crate) fn event(msg: String) {
     wbs_log::info("BCP-008", &msg);
     let mut e = EVENTS.lock().unwrap_or_else(|e| e.into_inner());
@@ -40,22 +59,9 @@ pub(crate) fn event(msg: String) {
     }
 }
 
-fn save_path() -> std::path::PathBuf {
-    std::env::var("WBS_BCP008_FILE").map(Into::into).unwrap_or_else(|_| wbs_log::log_path().with_file_name("bcp008.json"))
-}
-
-pub(crate) fn saved() -> Value {
-    std::fs::read_to_string(save_path()).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(Value::Null)
-}
-
-fn save(g: &gen::Gen) {
-    let v = json!({"delay": g.default_delay, "delays": g.delays, "autoReset": g.auto_reset});
-    if let Err(e) = std::fs::write(save_path(), serde_json::to_string_pretty(&v).unwrap_or_default()) {
-        wbs_log::warn("BCP-008", &format!("save {}: {e}", save_path().display()));
-    }
-}
-
-/// GET /api/bcp008
+/// Gives the reply of GET /api/bcp008: the generator's monitors and counts, the monitor's devices and the events.
+///
+/// Why: the face polls it. The call also keeps the generator and the monitor reading for 20 s.
 pub fn status() -> Value {
     let (delay, monitors, counts) = {
         gen::want();
@@ -76,11 +82,14 @@ pub fn status() -> Value {
     })
 }
 
+/// Gives the IS-12 node's port: WBS_IS12_PORT, else 9014. Why: the status gives the generator's IS-12 URL.
 fn is12_port() -> u16 {
     std::env::var("WBS_IS12_PORT").ok().and_then(|v| v.trim().parse().ok()).unwrap_or(9014)
 }
 
-/// POST /api/bcp008
+/// Applies POST /api/bcp008: a delay, a Set, a method, a reset, a force, a rack report or a reset of a remote monitor.
+///
+/// Why: the face, the pages' rack reports and NMOS IS-12 (Set and Invoke on the objects) all change the generator here.
 pub fn control(body: &Map<String, Value>) -> Result<Value, String> {
     let s = |v: &Value, k: &str| v.get(k).and_then(|x| x.as_str()).map(String::from);
     if let Some(d) = body.get("delay") {
@@ -181,7 +190,9 @@ pub fn control(body: &Map<String, Value>) -> Result<Value, String> {
     Ok(status())
 }
 
-/// The plugin's devices: the generator and the monitor (counters only: no reading).
+/// Gives the plugin's devices: the generator and the monitor. It reads only counts, and does not start a reading.
+///
+/// Why: the Tap's plugin list and the NMOS modules show each device of each plugin.
 pub fn devices() -> Vec<wbs_plugin::Device> {
     let (n, delay) = gen::gen_try().map(|g| (g.mons.len(), g.default_delay)).unwrap_or((0, 3));
     let (looked, live, heard) = watch::facts();
@@ -207,6 +218,9 @@ pub fn devices() -> Vec<wbs_plugin::Device> {
     ]
 }
 
+/// Starts the generator's sampler thread and the monitor's looker thread.
+///
+/// Why: the plugin calls it once when the Tap starts. Both threads read only while asked.
 pub fn start() {
     gen::start();
     watch::start();

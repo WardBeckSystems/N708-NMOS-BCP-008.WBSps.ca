@@ -1,22 +1,28 @@
 # Test: NMOS BCP-008
 
-## Automated
+## Automated test
 
-From the XTM ([XTM.WBSps.ca](https://github.com/WardBeckSystems/XTM.WBSps.ca)):
+Run this command in the XTM ([XTM.WBSps.ca](https://github.com/WardBeckSystems/XTM.WBSps.ca)):
 
 ```sh
 node tools/module-test.mjs NMOS-BCP-008.WBSps.ca
 ```
 
-It runs [test/module-test.json](test/module-test.json): links, `cargo test -p wbs-bcp008 -p wbs-is12` (the BCP-008
-rules: Healthy on activation and non-healthy held for the delay, worse at once, better only after the delay, Inactive
-at once on deactivation, transition counters, autoReset, "Previously: …" messages, the counters' reset; in IS-12 the
-monitors as objects in their blocks, Get / Set / the counter methods, a monitor gone and back with its oid), and
-`GET /api/bcp008` when the Tap answers.
+The command uses [test/module-test.json](test/module-test.json). It checks these items:
+
+| Check | What it checks |
+|---|---|
+| The links | The links in the README and TEST |
+| `cargo test -p wbs-bcp008` | The BCP-008 rules: Healthy on activation and a worse status held for the delay, worse at once, better only after the delay, Inactive at once on deactivation, the transition counters, autoReset, the "Previously: …" messages, the reset of the counters. The stable UUIDs and the plain roles. |
+| `cargo test -p wbs-is12` | The monitors as IS-12 objects in their blocks. Get, Set and the counter methods. A monitor that goes and comes back keeps its oid. |
+| `GET /api/bcp008` (only when the Tap answers) | The keys `generator`, `monitor`, `events` |
+| `GET /api/bcp008/monitors` (only when the Tap answers) | It answers |
+
+### AMWA IS-12-01
 
 The IS-12 objects pass AMWA nmos-testing IS-12-01 against `ws://<host>:9014/x-nmos/ncp/v1.0/bcp008`. Run it in a
-throwaway container, with the ports moved off the toolkit's (a UserConfig.py of `CONFIG.PORT_BASE = 5800`,
-`CONFIG.WEBSOCKET_PORT_BASE = 6800` mounted over `nmostesting/UserConfig.py`):
+temporary container. Move the ports off the toolkit's ports: mount a UserConfig.py with `CONFIG.PORT_BASE = 5800` and
+`CONFIG.WEBSOCKET_PORT_BASE = 6800` over `nmostesting/UserConfig.py`:
 
 ```sh
 docker run --rm --network host --entrypoint "" -v $PWD/UserConfig.py:/home/nmos-testing/nmostesting/UserConfig.py:ro \
@@ -24,13 +30,20 @@ docker run --rm --network host --entrypoint "" -v $PWD/UserConfig.py:/home/nmos-
   --port 9014 9014 0 0 --version v1.3 v1.0 v1.0 v1.0 --urlpath null x-nmos/ncp/v1.0/bcp008 null null --selection all
 ```
 
-Keep the face on screen (or `GET /api/bcp008` every few seconds) while it runs: the generator reads only while asked.
+Keep the face on screen (or send `GET /api/bcp008` each few seconds) while it runs. The generator reads only while
+asked.
 
-## By hand
+## Test by hand
 
-1. NMOS ▸ NMOS BCP-008. GENERATOR, ‹ › to SENDERS: every MXL flow, green while it is written.
-2. Click a sender: its domains (link, transmission, sync, essence) on the card. Press the red lamp key on ESSENCE: the
-   row turns red at once, FORCED; the MONITOR beside it (this Tap's own generator, heard over IS-12) turns red too.
-3. LIVE: back to green, but only after the delay (3 s: DELAY steps it). The card shows "Previously: …".
-4. RACKS: the rack on screen (each page says what it shows). A module showing a dot alarm makes it yellow (red with
-   alarms on half the rack or more). Close the page: 30 s later the rack goes dark (Inactive).
+1. Open NMOS ▸ NMOS BCP-008. On the GENERATOR, push › to SENDERS. Make sure that each MXL flow shows, green while it is
+   written.
+2. Click a sender. Make sure that the card shows its domains (link, transmission, sync, essence).
+3. Push the red lamp key on ESSENCE. Make sure that the row turns red at once and shows FORCED. Make sure that the
+   MONITOR row of the same sender (this Tap's own generator, heard over IS-12) turns red too.
+4. Push LIVE. Make sure that the row turns green only after the delay (3 s; DELAY steps it), and the card shows
+   "Previously: …".
+5. Push › to RACKS. Make sure that the rack on screen shows. A module with a dot alarm makes it yellow (red with alarms
+   on half the rack or more).
+6. Close the page. Make sure that the rack goes dark (Inactive) 30 s later.
+
+Last test by hand: not recorded.

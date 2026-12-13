@@ -1,9 +1,13 @@
 // Copyright (c) 2016 Tony Kuzub, contributor and maintainer (i@like.audio). Licensed under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0). Ward-Beck Systems is a trademark (Ward-Beck.com - Ward-Beck.ca).
-//! NMOS BCP-008 plugs in /api/bcp008 (its generator and its monitor) and starts the monitor's looker.
+//! The plugin that connects NMOS BCP-008 to the Tap host: the routes /api/bcp008…, the devices and the start.
+//!
+//! Why a separate file: the host contract (wbs_plugin::Plugin) is one job. Used by lib.rs (plug() is re-exported) and
+//! by the Tap host, which calls plug().
 
 use wbs_plugin::reply::{loads_obj, qs_first};
 use wbs_plugin::{json_reply, Plugin, RouteResult};
 
+/// The BCP-008 plugin. Why: the host calls its methods for each request and at the start.
 struct Bcp008;
 
 impl Plugin for Bcp008 {
@@ -28,13 +32,13 @@ impl Plugin for Bcp008 {
     fn post(&self, path: &str, body: &str) -> Option<RouteResult> {
         (path == "/api/bcp008").then(|| loads_obj(body).and_then(|d| crate::control(&d)).map(|v| json_reply(&v)))
     }
-    /// the pages' rack reports: not logged
+    /// Tells the host not to log the pages' rack reports. Why: each page sends one each few seconds.
     fn quiet_post(&self, path: &str, body: &str) -> bool {
         path == "/api/bcp008" && body.trim_start().starts_with("{\"rack\"")
     }
 }
 
-/// Plug NMOS BCP-008 into the host.
+/// Registers the BCP-008 plugin. Why: the Tap host calls it once at the start.
 pub fn plug() {
     wbs_plugin::register(&Bcp008);
 }

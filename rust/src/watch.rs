@@ -1,12 +1,16 @@
 // Copyright (c) 2016 Tony Kuzub, contributor and maintainer (i@like.audio). Licensed under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0). Ward-Beck Systems is a trademark (Ward-Beck.com - Ward-Beck.ca).
-//! The MONITOR: every BCP-008 status monitor heard, its traffic lights live (user, 2026-12-12: "this should recieve
-//! the status").
+//! The MONITOR: each BCP-008 status monitor that the Tap hears, with its live traffic lights (user, 2026-12-12: "this
+//! should recieve the status").
 //!
-//! The IS-12 controls are the ones NMOS IS-12 hears (GET /api/is12 → receive.endpoints: Bonjour nodes, query APIs, URLs
-//! added by hand, this Tap's own). Each is opened, walked (GetMemberDescriptors, recurse), and kept open only if it holds
-//! an NcStatusMonitor or one derived from it (class [1, 2, 2, …]): every property read, every monitor subscribed, the
-//! property-changed notifications kept (BCP-008: controllers subscribe, they do not poll). A device with none is closed
-//! and looked at again a minute later. Only while asked (the face shows): 20 s after the last ask every connection closes.
+//! The IS-12 controls are the ones that NMOS IS-12 hears (GET /api/is12 → receive.endpoints: Bonjour nodes, query APIs,
+//! URLs added by hand, this Tap's own). The monitor opens and walks each one (GetMemberDescriptors, recurse). It keeps
+//! a control open only if it holds an NcStatusMonitor or a class derived from it (class [1, 2, 2, …]). Then it reads
+//! each property, subscribes to each monitor and keeps the property-changed notifications. (BCP-008: controllers
+//! subscribe, they do not poll.) It closes a device with no monitors and looks at it again a minute later. It runs only
+//! while asked (the face shows). 20 s after the last ask, each connection closes.
+//!
+//! Why a separate file: the monitor is one job, apart from the generator. Used by lib.rs (the status, the devices,
+//! remote_reset and the start).
 
 use serde_json::{json, Map, Value};
 use std::collections::{BTreeMap, HashMap};
@@ -16,44 +20,54 @@ use std::sync::{Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant};
 use tungstenite::{Message, WebSocket};
 
+/// The connections stay open for this long after the last ask.
 const KEEP_OPEN: Duration = Duration::from_secs(20);
+/// A device with no monitors, or with an error, is looked at again after this time (seconds).
 const AGAIN_S: f64 = 60.0;
+/// The maximum number of devices open or opening at the same time. Why: many nodes must not use all the threads.
 const MAX_OPEN: usize = 48;
 
-/// A command to an open device: (oid, methodId, arguments, reply).
+/// A command to an open device: (oid, methodId, arguments, reply). Why: remote_reset sends it to the client thread.
 type Cmd = (u32, Value, Value, Sender<Value>);
 
+/// One IS-12 control that the monitor heard: its state and its monitors.
+///
+/// Why: the face lists each device with monitors, and the looker opens each one again when it is time.
 #[derive(Default)]
 pub struct Remote {
     pub label: String,
     pub node: String,
     pub mine: bool,
-    /// connecting | walking | live | none (no monitors) | error
+    /// connecting | walking | live | none (no monitors) | error | closed.
     pub state: String,
     pub error: Option<String>,
     pub tried: f64,
-    /// oid → {oid, role, classId, label, props: {"3p1": …}}
+    /// oid → {oid, role, classId, label, props: {"3p1": …}}.
     pub monitors: BTreeMap<u32, Value>,
     pub notifications: u64,
     tx: Option<Sender<Cmd>>,
 }
 
+/// Gives the controls heard, by URL, locked. Why: the looker, the clients and the API share them.
 fn remotes() -> MutexGuard<'static, BTreeMap<String, Remote>> {
     static R: OnceLock<Mutex<BTreeMap<String, Remote>>> = OnceLock::new();
     R.get_or_init(|| Mutex::new(BTreeMap::new())).lock().unwrap_or_else(|e| e.into_inner())
 }
 
+/// The time of the last ask. Why: the monitor runs only for KEEP_OPEN after it.
 static ASKED: Mutex<Option<Instant>> = Mutex::new(None);
 
+/// Records an ask (the face shows). Why: the monitor runs only while asked.
 pub fn ask() {
     *ASKED.lock().unwrap_or_else(|e| e.into_inner()) = Some(Instant::now());
 }
 
+/// Tells if the last ask was less than KEEP_OPEN ago. Why: the looker and the clients stop when nobody asks.
 fn asked() -> bool {
     ASKED.lock().unwrap_or_else(|e| e.into_inner()).is_some_and(|t| t.elapsed() < KEEP_OPEN)
 }
 
-/// The properties a monitor of `class` has (ids "lpi").
+/// Gives the property ids (level, index) of a monitor of `class`. Why: the client reads each property once.
 fn prop_ids(class: &[i64]) -> Vec<(u32, u32)> {
     let mut v: Vec<(u32, u32)> = vec![(1, 6), (1, 7), (3, 1), (3, 2), (3, 3)];
     if class.len() >= 4 {
@@ -62,15 +76,19 @@ fn prop_ids(class: &[i64]) -> Vec<(u32, u32)> {
     v
 }
 
+/// Gives a class id as a list of numbers. Why: the class tells a monitor, a block and the counters' method.
 fn ids(v: &Value) -> Vec<i64> {
     v.as_array().map(|a| a.iter().filter_map(|x| x.as_i64()).collect()).unwrap_or_default()
 }
 
+/// Starts the looker thread. Why: lib.rs start() calls it once.
 pub fn start() {
     std::thread::Builder::new().name("bcp008-watch".into()).spawn(looker).ok();
 }
 
-/// Every 2 s while asked: the IS-12 controls heard, a client for each not yet looked at.
+/// Each 2 s while asked: gets the IS-12 controls that NMOS IS-12 heard, and starts a client for each one that is due.
+///
+/// Why: new nodes come and go. A client opens each one, up to MAX_OPEN at a time.
 fn looker() {
     while !wbs_common::is_shutting_down() {
         std::thread::sleep(Duration::from_secs(2));
@@ -91,7 +109,7 @@ fn looker() {
             x.node = e["node"].as_str().unwrap_or("").to_string();
             x.mine = e["mine"].as_bool().unwrap_or(false);
             let idle = matches!(x.state.as_str(), "" | "none" | "error" | "closed");
-            // this Tap's own generator: looked at again soon (its monitors come with its first reading)
+            // This Tap's own generator: look again soon. Its monitors come with its first reading.
             let again = if x.mine && href.ends_with("/bcp008") { 5.0 } else { AGAIN_S };
             if idle && room > 0 && (x.state.is_empty() || x.state == "closed" || now - x.tried > again) {
                 room -= 1;
@@ -121,12 +139,14 @@ fn looker() {
     }
 }
 
+/// Sets the state of a control. Why: the face shows the state of each control.
 fn set_state(href: &str, s: &str) {
     if let Some(x) = remotes().get_mut(href) {
         x.state = s.into();
     }
 }
 
+/// An open IS-12 WebSocket to one device. Why: the client sends commands and reads the notifications on it.
 struct Conn {
     ws: WebSocket<TcpStream>,
     next: u64,
@@ -134,6 +154,10 @@ struct Conn {
 }
 
 impl Conn {
+    /// Sends commands in one message and waits max. 10 s for the responses. It applies the notifications that come
+    /// between.
+    ///
+    /// Why: the walk, the property reads and the reset are IS-12 commands.
     fn call(&mut self, cmds: &[(u32, Value, Value)]) -> Result<Vec<Value>, String> {
         if cmds.is_empty() {
             return Ok(Vec::new());
@@ -167,6 +191,7 @@ impl Conn {
         Ok((0..cmds.len()).map(|i| got.remove(&(first + i as u64)).unwrap_or(Value::Null)).collect())
     }
 
+    /// Reads one message, or None after the read timeout. Why: the client must also check the asks and the commands.
     fn read(&mut self) -> Result<Option<Value>, String> {
         match self.ws.read() {
             Ok(Message::Text(t)) => Ok(serde_json::from_str(t.as_str()).ok()),
@@ -177,7 +202,7 @@ impl Conn {
         }
     }
 
-    /// Property-changed notifications into the monitors.
+    /// Puts the property-changed notifications into the monitors. Why: the lights change by notification, not by poll.
     fn apply(&self, m: &Value) {
         let mut all = remotes();
         let Some(x) = all.get_mut(&self.href) else { return };
@@ -192,6 +217,9 @@ impl Conn {
     }
 }
 
+/// Gives the host and port of a ws:// URL (port 80 when not given). wss:// is not supported.
+///
+/// Why: the client opens the TCP connection itself, with a timeout.
 fn parse_ws(href: &str) -> Result<(String, u16), String> {
     let rest = href.strip_prefix("ws://").ok_or("not a ws:// URL (wss:// is not supported)")?;
     let hostport = rest.split('/').next().unwrap_or("");
@@ -201,7 +229,10 @@ fn parse_ws(href: &str) -> Result<(String, u16), String> {
     }
 }
 
-/// One device: Ok(true) it had monitors (closed once no longer asked), Ok(false) none.
+/// Opens one device, walks it, reads and subscribes to its monitors, and stays open while asked.
+/// Gives Ok(true) when it had monitors (closed when nobody asks), Ok(false) when it had none.
+///
+/// Why: each device that the looker finds runs in its own client thread.
 fn client(href: &str) -> Result<bool, String> {
     let (h, p) = parse_ws(href)?;
     let addr = (h.as_str(), p).to_socket_addrs().map_err(|e| e.to_string())?.next().ok_or("no address")?;
@@ -220,7 +251,7 @@ fn client(href: &str) -> Result<bool, String> {
         let _ = c.ws.close(None);
         return Ok(false);
     }
-    // every property of every monitor
+    // Each property of each monitor.
     let mut cmds = Vec::new();
     for m in &found {
         let oid = m["oid"].as_u64().unwrap_or(0) as u32;
@@ -228,7 +259,7 @@ fn client(href: &str) -> Result<bool, String> {
             cmds.push((oid, json!({"level": 1, "index": 1}), json!({"id": {"level": l, "index": i}})));
         }
     }
-    // in frames of a few hundred (a big device answers each in time)
+    // Send in groups of 500 commands, so that a big device answers each group in time.
     let mut answers = Vec::new();
     for chunk in cmds.chunks(500) {
         answers.extend(c.call(chunk)?);
@@ -244,7 +275,7 @@ fn client(href: &str) -> Result<bool, String> {
             m["props"][format!("{}p{}", id["level"], id["index"])] = r["value"].clone();
         }
     }
-    // the monitors, and the blocks that hold them (a member added or gone: walked again)
+    // The monitors and the blocks that hold them. When a block adds or removes a member, the client walks again.
     let blocks: Vec<u32> = r["value"].as_array().into_iter().flatten()
         .filter(|m| ids(&m["classId"]).starts_with(&[1, 1]) && found.iter().any(|f| f["owner"] == m["oid"]))
         .filter_map(|m| m["oid"].as_u64().map(|o| o as u32))
@@ -267,7 +298,7 @@ fn client(href: &str) -> Result<bool, String> {
                 let members = m["notifications"].as_array().into_iter().flatten()
                     .any(|n| n["eventData"]["propertyId"] == json!({"level": 2, "index": 2}) && n["oid"].as_u64().is_some_and(|o| blocks.contains(&(o as u32))));
                 if members {
-                    // walked again at once (the looker sees it closed)
+                    // Walk again at once: the looker sees the device closed.
                     break;
                 }
                 c.apply(&m)
@@ -285,7 +316,10 @@ fn client(href: &str) -> Result<bool, String> {
     Ok(true)
 }
 
-/// ResetCountersAndMessages on a monitor heard (4m3 a receiver monitor, 4m2 a sender monitor).
+/// Invokes ResetCountersAndMessages on a monitor that the Tap heard (4m3 on a receiver monitor, 4m2 on a sender
+/// monitor). Waits max. 5 s.
+///
+/// Why: RESET on the face's MONITOR rows (POST {"remote_reset"}).
 pub fn reset(href: &str, oid: u32) -> Result<Value, String> {
     let (tx, class) = {
         let r = remotes();
@@ -302,7 +336,9 @@ pub fn reset(href: &str, oid: u32) -> Result<Value, String> {
     rrx.recv_timeout(Duration::from_secs(5)).map_err(|_| "no answer in 5 s".to_string())
 }
 
-/// For GET /api/bcp008: the devices with monitors, and how many controls were looked at.
+/// Gives the monitor's part of GET /api/bcp008: the devices with monitors, and the count of controls in each state.
+///
+/// Why: the face shows the MONITOR from it. The call is an ask.
 pub fn status() -> Value {
     ask();
     let r = remotes();
@@ -321,7 +357,7 @@ pub fn status() -> Value {
     json!({"devices": devices, "looked": r.len(), "states": counts})
 }
 
-/// For the plugin's devices: (controls looked at, open with monitors, monitors heard).
+/// Gives (controls looked at, controls open with monitors, monitors heard). Why: the plugin's devices list shows them.
 pub fn facts() -> (usize, usize, usize) {
     let r = remotes();
     (r.len(), r.values().filter(|x| x.state == "live").count(), r.values().map(|x| x.monitors.len()).sum())
