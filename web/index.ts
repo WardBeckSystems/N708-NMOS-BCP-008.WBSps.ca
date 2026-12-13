@@ -21,11 +21,12 @@
 import { ShownTimer } from '../../src/modules/visible-loop';
 import { registerApiHover, type ApiTarget } from '../../src/app/api-hover';
 import { esc } from '../../src/modules/nmos';
+import { tapBase } from '../../src/core/tap-base';
 
 export { startRackReport } from './rack-report';
 
 /** The address of the local Tap. Why: the Tap serves /api/bcp008 on this port. */
-const DAEMON = 'http://localhost:8467';
+const DAEMON = tapBase();
 /** The poll interval (ms) while the face shows. */
 const POLL_MS = 2000;
 /** The rows on a page. */

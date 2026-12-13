@@ -12,7 +12,8 @@
  */
 
 /** The address of the local Tap. Why: the Tap serves /api/bcp008 on this port. */
-const DAEMON = 'http://localhost:8467';
+import { tapBase } from '../../src/core/tap-base';
+const DAEMON = tapBase();
 /** The interval of the look at the page (ms). */
 const LOOK_MS = 3000;
 /** The interval (ms) of a report that did not change. Why: the TAP sets a rack Inactive after 30 s with no report. */
