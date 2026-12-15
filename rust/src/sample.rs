@@ -257,6 +257,16 @@ impl Sampler {
             ));
         }
 
+        // The dead transmitters (dead.rs): red, until the flow is written again or RESET.
+        for (id, d) in crate::dead::watch().dead.iter().filter(|(id, _)| !ids.contains(id)) {
+            let gone = Reading::new(UNHEALTHY, Some(format!("DEAD: writer gone since {}, flow cleared", clock(d.at))));
+            out.push((
+                format!("tx:{id}"), "senders", format!("tx-{}", role(id)), d.label.clone(), "dead".into(),
+                Some(("sender", uuid(&format!("wbs-console-sender:{host}:{id}")))), Class::Sender,
+                Raw { active: true, domains: [link.clone(), Reading::ok(), sync.clone(), gone], sync_source: Some("internal".into()), ..Default::default() },
+            ));
+        }
+
         // Modules.
         let modules = std::mem::take(&mut self.modules);
         for (name, devs) in &modules {

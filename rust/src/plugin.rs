@@ -24,6 +24,7 @@ impl Plugin for Bcp008 {
     fn get(&self, path: &str, query: &str) -> Option<RouteResult> {
         match path {
             "/api/bcp008" => Some(Ok(json_reply(&crate::status()))),
+            "/api/bcp008/dead" => Some(Ok(json_reply(&crate::dead::list()))),
             "/api/bcp008/monitors" => Some(Ok(json_reply(&serde_json::json!(crate::gen::monitors())))),
             "/api/bcp008/monitor" => Some(Ok(json_reply(&crate::gen::monitor(&qs_first(query, "key").unwrap_or_default())))),
             _ => None,

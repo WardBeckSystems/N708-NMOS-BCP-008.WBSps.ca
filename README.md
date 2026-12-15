@@ -39,6 +39,13 @@ One status monitor for each of these:
   - Each key keeps its oid while the Tap runs.
   - Get, subscriptions and notifications operate as usual. A controller can Set `statusReportingDelay` and
     `autoResetCountersAndMessages`, and invoke the counter methods and `ResetCountersAndMessages`.
+- **DEAD**: a plugin's flow (the MXL Bridge in a DAW) whose writer went without taking it away, because its program
+  was killed. 5 s after the writer lets go of its lock:
+  - A `DEAD: <name>` event goes to the events and the log.
+  - Its sender monitor is Unhealthy (red), and the POOL MANAGER of the XTM shows a red light.
+  - The flow is cleared: no picker lists it.
+  - The red light stays until the same flow is written again, or until RESET. The Tap watches also while no face is open.
+  - Only flows of the Ward-Beck plugins' own domain are cleared, never those of other MXL programs.
 - **FORCE** holds any domain of any monitor at a status, so that the generator is a test source for controllers.
   LIVE releases it.
 - The generator reads only while asked: the face shows, or a controller has the device open.
@@ -73,6 +80,7 @@ Without the Tap, each module shows **NO TAP**.
 ## API (on the Tap, `localhost:8467`)
 
     GET  /api/bcp008                 {generator: {delay, counts, monitors}, monitor: {devices, looked, states}, events}
+    GET  /api/bcp008/dead            the dead transmitters: {dead: [{id, label, at}]}
     GET  /api/bcp008/monitors        the generator's monitors (NMOS IS-12 builds its objects from them)
     GET  /api/bcp008/monitor?key=    one: {props: {"3p1": …}, touchpoints}
     POST /api/bcp008  {"delay": s} | {"set": {key, id: "3p3"|"4p14", value}} | {"call": {key, method}}
@@ -104,6 +112,7 @@ console receivers and senders are read-only on IS-05 (Discovery's node). Thus th
 | `rust/src/lib.rs` | `GET`/`POST /api/bcp008`, the event list, the devices list and the start |
 | `rust/src/gen.rs` | The GENERATOR: the monitor set, the racks, the forces, and the asks |
 | `rust/src/sample.rs` | The generator's reading of the Tap: flows, router, modules and link |
+| `rust/src/dead.rs` | The dead transmitters: the watch of the plugins' flows, the DEAD event and the clearing |
 | `rust/src/status.rs` | The BCP-008 rules of one monitor (no I/O) |
 | `rust/src/watch.rs` | The MONITOR: the IS-12 client that walks and subscribes to each device with monitors |
 | `rust/src/store.rs` | The settings in `bcp008.json` |

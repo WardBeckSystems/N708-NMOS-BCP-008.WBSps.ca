@@ -27,6 +27,7 @@
 //!
 //! The Tap keeps the delays and the autoReset settings in bcp008.json beside the log. It does not keep the forces.
 
+pub mod dead;
 pub mod gen;
 pub mod plugin;
 mod sample;
@@ -148,6 +149,8 @@ pub fn control(body: &Map<String, Value>) -> Result<Value, String> {
             }
         }
         drop(g);
+        // The red light of a dead transmitter goes out too.
+        dead::reset(k.strip_prefix("tx:").unwrap_or(k));
         event(format!("counters and messages reset: {}", if k == "*" { "every monitor" } else { k }));
     } else if let Some(x) = body.get("force") {
         let key = s(x, "key").ok_or("force needs key")?;
@@ -224,4 +227,5 @@ pub fn devices() -> Vec<wbs_plugin::Device> {
 pub fn start() {
     gen::start();
     watch::start();
+    dead::start();
 }
