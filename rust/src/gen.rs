@@ -221,7 +221,7 @@ impl Gen {
                 Reading::new(PARTIAL, Some(rk.alarms.join("; ")))
             };
             raws.push((
-                format!("rack:{slot}"), "racks", format!("rack-{}", role(&slot.to_lowercase())), if fresh { rk.name.clone() } else { format!("RACK {slot}") },
+                format!("rack:{slot}"), "racks", format!("rack-{}", role(&slot.to_lowercase())), if fresh { rk.name.clone() } else { format!("BUCKET {slot}") },
                 if fresh { format!("{} modules", rk.modules) } else { "not on screen".into() }, None, Class::Status,
                 Raw { active: fresh, domains: [Reading::ok(), r, Reading::new(INACTIVE, None), Reading::ok()], ..Default::default() },
             ));
