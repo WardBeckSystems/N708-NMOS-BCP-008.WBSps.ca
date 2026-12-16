@@ -42,8 +42,8 @@ asked.
    MONITOR row of the same sender (this Tap's own generator, heard over IS-12) turns red too.
 4. Push LIVE. Make sure that the row turns green only after the delay (3 s; DELAY steps it), and the card shows
    "Previously: …".
-5. Push › to RACKS. Make sure that the rack on screen shows. A module with a dot alarm makes it yellow (red with alarms
-   on half the rack or more).
-6. Close the page. Make sure that the rack goes dark (Inactive) 30 s later.
+5. Push › to BUCKETS. Make sure that the bucket on screen shows. A module with a dot alarm makes it yellow (red with alarms
+   on half the bucket or more).
+6. Close the page. Make sure that the bucket goes dark (Inactive) 30 s later.
 
 Last test by hand: not recorded.

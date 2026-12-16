@@ -203,7 +203,7 @@ export class Bcp008View {
     const list = this.gens();
     const forcedAny = (g.monitors ?? []).some((m: any) => m.forced?.length);
     head('gen').innerHTML = `<div class="nmos-group"><button type="button" class="dv-btn" data-b8-act="group" data-step="-1" aria-label="Before">‹</button>
-        <span>${esc(this.group.toUpperCase())} · ${counts[this.group] ?? 0}</span>
+        <span>${this.group === 'racks' ? 'BUCKETS' : esc(this.group.toUpperCase())} · ${counts[this.group] ?? 0}</span>
         <button type="button" class="dv-btn" data-b8-act="group" data-step="1" aria-label="After">›</button></div>
       <div class="b8-keys"><button type="button" class="dv-key" data-b8-act="delay" title="statusReportingDelay of every monitor (click: next)">DELAY ${esc(g.delay ?? 3)} s</button>
         <button type="button" class="dv-key" data-b8-act="reset" title="ResetCountersAndMessages on every monitor">RESET</button>
@@ -255,7 +255,7 @@ export class Bcp008View {
     if (!this.el.contains(el)) return null;
     const d = (el as HTMLElement).dataset;
     const module = 'BCP-008 NMOS';
-    const does = 'Traffic-light status (AMWA BCP-008): a status for every receiver, transmitter, TAP module and rack on screen, and every status heard';
+    const does = 'Traffic-light status (AMWA BCP-008): a status for every receiver, transmitter, TAP module and bucket on screen, and every status heard';
     const read = '/api/bcp008';
     if (d.b8Act === 'delay') return { module, does, control: 'DELAY', value: `${this.d?.generator?.delay ?? 3} s`, range: DELAYS.join(' | '), method: 'POST', path: read, body: { delay: 3 }, read: `${read} → generator.delay` };
     if (d.b8Act === 'reset') return { module, does, control: 'RESET', value: 'every monitor', method: 'POST', path: read, body: { reset: '*' }, read };

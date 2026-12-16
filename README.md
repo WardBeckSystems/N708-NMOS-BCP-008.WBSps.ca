@@ -35,7 +35,7 @@ One status monitor for each of these:
     flow.
 - **NMOS IS-12** serves the monitors as objects of this module's device on its node:
   `ws://<host>:9014/x-nmos/ncp/v1.0/bcp008`.
-  - There is one block for each group (receivers, senders, modules, racks). The objects follow the list when it changes.
+  - There is one block for each group (receivers, senders, modules, buckets). The objects follow the list when it changes.
   - Each key keeps its oid while the Tap runs.
   - Get, subscriptions and notifications operate as usual. A controller can Set `statusReportingDelay` and
     `autoResetCountersAndMessages`, and invoke the counter methods and `ResetCountersAndMessages`.
@@ -65,7 +65,7 @@ Tap's own node. It walks each one and keeps open the controls that hold a status
 
 | Control | What it does |
 |---|---|
-| ‹ › (GENERATOR) | Steps through the groups: RECEIVERS, SENDERS, MODULES, RACKS, with the count of each |
+| ‹ › (GENERATOR) | Steps through the groups: RECEIVERS, SENDERS, MODULES, BUCKETS, with the count of each |
 | DELAY | Sets `statusReportingDelay` of each monitor. Each click goes to the next step: 0, 1, 2, 3, 5, 10, 30 s |
 | RESET (GENERATOR) | `ResetCountersAndMessages` on each monitor |
 | ALL LIVE | Shows only while a force holds a status. Releases each force |
@@ -96,7 +96,7 @@ path). It does not keep the forces.
 - The BCP-008 classes and datatypes that the IS-12 node serves are AMWA's own (`nmos-control-feature-sets/monitoring`),
   bundled in [NMOS-IS-12.WBSps.ca](https://github.com/WardBeckSystems/NMOS-IS-12.WBSps.ca) `rust/models/`.
 - XTM: `NMOS-BCP-008.WBSps.ca/`.
-  - `Bcp008View` mounts in `src/views/discovery-view.ts` (rack page "NMOS BCP-008").
+  - `Bcp008View` mounts in `src/views/discovery-view.ts` (bucket page "NMOS BCP-008").
   - `startRackReport()` starts in `src/app.ts`.
   - `css/xtm.css` imports `web/bcp008.css`.
 
@@ -110,7 +110,7 @@ console receivers and senders are read-only on IS-05 (Discovery's node). Thus th
 | File | Job |
 |---|---|
 | `rust/src/lib.rs` | `GET`/`POST /api/bcp008`, the event list, the devices list and the start |
-| `rust/src/gen.rs` | The GENERATOR: the monitor set, the racks, the forces, and the asks |
+| `rust/src/gen.rs` | The GENERATOR: the monitor set, the buckets, the forces, and the asks |
 | `rust/src/sample.rs` | The generator's reading of the Tap: flows, router, modules and link |
 | `rust/src/dead.rs` | The dead transmitters: the watch of the plugins' flows, the DEAD event and the clearing |
 | `rust/src/status.rs` | The BCP-008 rules of one monitor (no I/O) |
@@ -119,7 +119,7 @@ console receivers and senders are read-only on IS-05 (Discovery's node). Thus th
 | `rust/src/plugin.rs` | The plugin for the Tap host: the routes, the devices and the start |
 | `rust/build.rs` | Writes the plugin's endpoint catalogue |
 | `web/index.ts` | The face: the GENERATOR and MONITOR modules, their poll and their clicks |
-| `web/rack-report.ts` | The report of the rack on screen, from each page |
+| `web/rack-report.ts` | The report of the bucket on screen, from each page |
 | `web/bcp008.css` | The face's styles |
 | `test/module-test.json` | The checks for `tools/module-test.mjs` (see [TEST.md](TEST.md)) |
 
