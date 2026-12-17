@@ -1,5 +1,12 @@
 # NMOS BCP-008 (N708): traffic-light status
 
+<!-- made:top -->
+| Module | What it does | Live module | Archive document | Core code |
+|---|---|---|---|---|
+| **N708 NMOS BCP-008 Status Generator** | A STATUS FOR EACH STREAM, MODULE AND BUCKET | [#discovery-6](https://xtm.wbsps.ca/#discovery-6) | new module | [wbs-bcp008](https://github.com/WardBeckSystems/NMOS-BCP-008.WBSps.ca/tree/main/rust/src) |
+| **N708 NMOS BCP-008 Status Monitor** | EVERY STATUS HEARD ON NMOS | [#discovery-6](https://xtm.wbsps.ca/#discovery-6) | new module | [wbs-bcp008](https://github.com/WardBeckSystems/NMOS-BCP-008.WBSps.ca/tree/main/rust/src) |
+<!-- /made:top -->
+
 **N708** is the NMOS BCP-008 module of the Ward-Beck console. It holds the AMWA **NMOS BCP-008** traffic-light status of the Ward-Beck Audio Tap
 ([BCP-008-01](https://specs.amwa.tv/bcp-008-01/latest/) receivers, [BCP-008-02](https://specs.amwa.tv/bcp-008-02/latest/)
 senders), as two modules: BCP-008 GENERATOR and BCP-008 MONITOR. Both show N708 at the top right.
@@ -10,6 +17,255 @@ senders), as two modules: BCP-008 GENERATOR and BCP-008 MONITOR. Both show N708 
   and status generator. two new modules").
 
 A traffic light: **red** Unhealthy, **yellow** PartiallyHealthy, **green** Healthy, **dark** Inactive (or NotUsed).
+
+## Front
+
+<!-- made:front -->
+<img src="docs/front.png" alt="The front of the N708 NMOS BCP-008 Status Generator" height="420">
+<img src="docs/front-n708-bcp-008-monitor.png" alt="The front of the N708 NMOS BCP-008 Status Monitor" height="420">
+<!-- /made:front -->
+
+## In its bucket
+
+<!-- made:bucket -->
+<img src="docs/bucket.png" alt="The whole bucket: DISCOVERY in the XTM" width="100%">
+<!-- /made:bucket -->
+
+## Its board
+
+<!-- made:board -->
+Hold the model number N708 for 0.6 s: the board opens.
+
+<img src="docs/pcb.png" alt="The board: IN, GUIDE, CIRCUIT, SETTINGS, OUT" width="100%">
+<!-- /made:board -->
+
+## How to use
+
+<!-- made:use -->
+Open the XTM at [#discovery-6](https://xtm.wbsps.ca/#discovery-6). The [Ward-Beck Audio Tap](https://github.com/WardBeckSystems/Ward-Beck-Audio-Tap) must run on the same computer.
+
+**N708 NMOS BCP-008 Status Generator**
+
+1. PUSH › to pick a group.
+2. PUSH DELAY to set the wait in seconds.
+3. PUSH a line to open its card.
+4. PUSH a lamp key to force a status.
+5. PUSH LIVE to let it go.
+6. WATCH the light show the real status again.
+
+**N708 NMOS BCP-008 Status Monitor**
+
+1. WATCH HEARD count the lights it found.
+2. PUSH a line to open its card.
+3. PUSH RESET to clear its counters.
+4. WATCH the counters on the card go away.
+<!-- /made:use -->
+
+## Controls
+
+| Control | What it does |
+|---|---|
+| ‹ › (GENERATOR) | Steps through the groups: RECEIVERS, SENDERS, MODULES, BUCKETS, with the count of each |
+| DELAY | Sets `statusReportingDelay` of each monitor. Each click goes to the next step: 0, 1, 2, 3, 5, 10, 30 s |
+| RESET (GENERATOR) | `ResetCountersAndMessages` on each monitor |
+| ALL LIVE | Shows only while a force holds a status. Releases each force |
+| A row | Opens its card: the domains with their light, message and counter. The worst rows show first, 8 on a page |
+| Lamp keys (card) | Hold the domain at Unhealthy, PartiallyHealthy, Healthy or Inactive (FORCE) |
+| LIVE (card) | Releases the force of the domain |
+| BACK, NEXT | Step through the pages |
+| RESET (MONITOR card) | `ResetCountersAndMessages` on that monitor's device |
+
+Without the Tap, each module shows **NO TAP**.
+
+## Ins and outs
+
+<!-- made:io -->
+In: data only, no audio; out: data only, no audio.
+<!-- /made:io -->
+
+## API
+
+<!-- made:api -->
+The Tap answers on `http://localhost:8467`. The answers below are from a Tap with no settings, cut where "…" stands. Send a body with `curl -s localhost:8467/<route> -d '<body>'`.
+
+**`GET /api/bcp008`**
+
+```json
+{
+  "generator": {
+    "delay": 3,
+    "ready": false,
+    "counts": {},
+    "monitors": [],
+    "href": "ws://192.0.2.20:9014/x-nmos/ncp/v1.0/bcp008"
+  },
+  "monitor": { "devices": [], "looked": 0, "states": {} },
+  "events": []
+}
+```
+
+**`POST /api/bcp008`**. The answer is the new state, as `GET` gives it.
+
+```jsonc
+{"delay":3}
+```
+
+**`GET /api/bcp008/dead`**
+
+```json
+{ "dead": [] }
+```
+
+**`GET /api/bcp008/monitors`**: the generator's monitors (NMOS IS-12 builds its objects from them)
+
+```json
+[]
+```
+
+**`GET /api/bcp008/monitor`**
+<!-- /made:api -->
+
+## Hooks and handles
+
+<!-- made:hooks -->
+### DSP and engine
+
+Crate [`wbs-bcp008`](https://github.com/WardBeckSystems/NMOS-BCP-008.WBSps.ca/tree/main/rust/src)
+
+<details>
+<summary>52 public items</summary>
+
+| Public item | What it does |
+|---|---|
+| `struct Dead` (`dead`) | A dead transmitter. |
+| `struct Watch` (`dead`) | The watch: the flows with no writer since a time, and the dead ones (flow id → what died). |
+| `fn watch() -> MutexGuard<'static, Watch>` (`dead`) | Gives the watch, locked. |
+| `fn look(&mut self, base: &Path, now: f64) -> Vec<Dead>` (`dead`, `Watch`) | Looks at each plugin flow under `base` once. |
+| `fn list() -> Value` (`dead`) | Gives the dead transmitters as JSON, the newest first. |
+| `fn reset(id: &str)` (`dead`) | Forgets the dead transmitter `id` ("*": each one): its red light goes out. |
+| `fn start()` (`dead`) | Starts the thread of the watch. |
+| `struct Rack` (`gen`) | A bucket that an XTM page shows, as the page reported it. |
+| `struct Mon` (`gen`) | One monitor of the generator: what it watches and its rules' state. |
+| `fn json(&self, forced: &[String]) -> Value` (`gen`, `Mon`) | Gives the monitor as JSON: key, group, role, label, classId, touchpoints, props, lights, active, forced. |
+| `fn touchpoints(&self) -> Value` (`gen`, `Mon`) | Gives the BCP-008 touchpoints: the IS-04 resource that the monitor watches, or none. |
+| `struct Gen` (`gen`) | The generator: its monitors, the buckets, the forces and the settings. |
+| `fn gen_try() -> Option<MutexGuard<'static, Gen>>` (`gen`) | Gives the generator, but only when no other thread holds it. |
+| `fn gen() -> MutexGuard<'static, Gen>` (`gen`) | Gives the generator, locked. |
+| `fn uuid(name: &str) -> String` (`gen`) | Gives a stable UUID (version 5 layout) from a name. |
+| `fn want()` (`gen`) | Records an ask: the face or a controller's IS-12 session looks. |
+| `fn start()` (`gen`) | Starts the sampler thread: one reading each second while asked, then the rules. |
+| `fn forced_of(&self, key: &str) -> Vec<String>` (`gen`, `Gen`) | Gives the forced domains of a monitor. |
+| `fn list(&self) -> Vec<Value>` (`gen`, `Gen`) | Gives each monitor as JSON. |
+| `fn monitors() -> Vec<Value>` (`gen`) | Gives each monitor now (the last reading). |
+| `fn monitor(key: &str) -> Value` (`gen`) | Gives one monitor's properties and touchpoints, or null. |
+| `fn plug()` (`plugin`) | Registers the BCP-008 plugin. |
+| `const INACTIVE: u8 = 0` (`status`) | Status 0: Inactive in NcOverallStatus, NcConnectionStatus, NcTransmissionStatus, NcStreamStatus and NcEssenceStatus; NotUsed in NcSynchronizationStatus. |
+| `const HEALTHY: u8 = 1` (`status`) | Status 1: Healthy (AllUp for the link). |
+| `const PARTIAL: u8 = 2` (`status`) | Status 2: PartiallyHealthy (SomeDown for the link). |
+| `const UNHEALTHY: u8 = 3` (`status`) | Status 3: Unhealthy (AllDown for the link). |
+| `enum Class` (`status`) | The kind of monitor: the class that IS-12 serves it as. |
+| `fn id(self) -> Value` (`status`, `Class`) | Gives the class id as JSON. |
+| `fn domains(self) -> [&'static str; 4]` (`status`, `Class`) | Gives the names of the domains, in property order (4p1 link, 4p4, 4p7 sync, 4p11). |
+| `struct Reading` (`status`) | A reading: a status and its message. |
+| `fn new(status: u8, message: impl Into<Option<String>>) -> Reading` (`status`, `Reading`) | Gives a reading. |
+| `fn ok() -> Reading` (`status`, `Reading`) | Gives a Healthy reading with no message. |
+| `struct Raw` (`status`) | What the generator read for one monitor at this moment. |
+| `struct Machine` (`status`) | The state of one monitor between readings. |
+| `fn new(class: Class, delay: u32, auto_reset: bool) -> Machine` (`status`, `Machine`) | Gives a new, inactive monitor state. |
+| `fn active(&self) -> bool` (`status`, `Machine`) | Tells if the monitor is active. |
+| `fn reset(&mut self)` (`status`, `Machine`) | Sets each counter and message back to nothing. |
+| `fn step(&mut self, raw: &Raw, now: f64)` (`status`, `Machine`) | Takes a reading at `now` (seconds): activation, deactivation, each domain, then the overall status. |
+| `fn lost_counters(&self) -> Value` (`status`, `Machine`) | Gives the lost packet counters (receiver) or transmission error counters (sender). |
+| `fn late_counters(&self) -> Value` (`status`, `Machine`) | Gives the late packet counters. |
+| `fn props(&self) -> Map<String, Value>` (`status`, `Machine`) | Gives the properties by id ("3p1" …), as IS-12 serves them. |
+| `fn lights(&self) -> Value` (`status`, `Machine`) | Gives the traffic lights by name: {overall, link, connection\|transmission, sync, stream\|essence}, each {status, message, counter}. |
+| `struct Remote` (`watch`) | One IS-12 control that the monitor heard: its state and its monitors. |
+| `fn ask()` (`watch`) | Records an ask (the face shows). |
+| `fn start()` (`watch`) | Starts the looker thread. |
+| `fn reset(href: &str, oid: u32) -> Result<Value, String>` (`watch`) | Invokes ResetCountersAndMessages on a monitor that the Tap heard (4m3 on a receiver monitor, 4m2 on a sender monitor). |
+| `fn status() -> Value` (`watch`) | Gives the monitor's part of GET /api/bcp008: the devices with monitors, and the count of controls in each state. |
+| `fn facts() -> (usize, usize, usize)` (`watch`) | Gives (controls looked at, controls open with monitors, monitors heard). |
+| `fn status() -> Value` | Gives the reply of GET /api/bcp008: the generator's monitors and counts, the monitor's devices and the events. |
+| `fn control(body: &Map<String, Value>) -> Result<Value, String>` | Applies POST /api/bcp008: a delay, a Set, a method, a reset, a force, a bucket report or a reset of a remote monitor. |
+| `fn devices() -> Vec<wbs_plugin::Device>` | Gives the plugin's devices: the generator and the monitor. |
+| `fn start()` | Starts the generator's sampler thread and the monitor's looker thread. |
+
+</details>
+
+### Face
+
+| Export | File | What it is |
+|---|---|---|
+| `class Bcp008View` | [web/index.ts](web/index.ts) | The BCP-008 tab: the GENERATOR and MONITOR modules, their poll and their clicks. |
+| `startRackReport()` | [web/rack-report.ts](web/rack-report.ts) | Starts the bucket report: a look after each change, and a POST {"bucket"} when a report changed or is due. |
+
+`data-*` handles (the code looks for them): `data-b8-act`, `data-b8-card`, `data-b8-gen`, `data-b8-head`, `data-b8-mon`, `data-b8-pager`, `data-b8-rows`, `data-dm-alarm`, `data-does`, `data-rack-slot`, `data-view`.
+
+`data-*` marks (the face writes them; the XTM's shell or CSS reads them): `data-b8`, `data-domain`, `data-kind`, `data-rack-break`, `data-rack-group`, `data-rack-units`, `data-s`, `data-status`, `data-step`.
+<!-- /made:hooks -->
+
+## Build with it
+
+<!-- made:build -->
+The crate `wbs-bcp008` is a member of the workspace of the [Ward-Beck Audio Tap](https://github.com/WardBeckSystems/Ward-Beck-Audio-Tap), where this repo is `modules/NMOS-BCP-008.WBSps.ca`. It builds there, not alone. Another crate of the workspace uses it with:
+
+```toml
+[dependencies]
+wbs-bcp008 = { path = "../../NMOS-BCP-008.WBSps.ca/rust" }
+```
+
+The example [rust/examples/use_it.rs](rust/examples/use_it.rs):
+
+```rust
+//! The BCP-008 rules of one receiver: readings in, its traffic lights out. No network and no Tap.
+use wbs_bcp008::status::{Class, Machine, Raw, Reading, HEALTHY, UNHEALTHY};
+
+fn main() {
+    let mut m = Machine::new(Class::Receiver, 3, true); // statusReportingDelay 3 s, counters reset on activation
+    let mut raw = Raw { active: true, domains: std::array::from_fn(|_| Reading::ok()), ..Default::default() };
+    m.step(&raw, 0.0);
+    assert_eq!(m.props()["3p1"], HEALTHY); // 3p1: overallStatus
+    raw.domains[3] = Reading::new(UNHEALTHY, "no stream".to_string());
+    m.step(&raw, 10.0); // after the delay a worse status shows at once
+    assert_eq!(m.props()["3p1"], UNHEALTHY);
+    println!("{}", m.lights());
+}
+```
+
+Build and test:
+
+```sh
+git clone --recurse-submodules https://github.com/WardBeckSystems/Ward-Beck-Audio-Tap && cd Ward-Beck-Audio-Tap
+cargo test -p wbs-bcp008
+cargo run -p wbs-bcp008 --example use_it
+
+# the face, in the XTM
+git clone --recurse-submodules https://github.com/WardBeckSystems/XTM.WBSps.ca && cd XTM.WBSps.ca
+npm install && npx vite
+```
+<!-- /made:build -->
+
+## Reuse it
+
+<!-- made:reuse -->
+- **As a Tap plugin**: `wbs-bcp008` plugs into the Audio Tap. Put it in the dependencies of `host/`; the host finds its `plug()`. Leave it out, and the Tap runs without it.
+- **As a face**: the XTM mounts this repo as `NMOS-BCP-008.WBSps.ca/`. The face imports the parts that it shares (the module shell, the dot screens) from the `src/` of the XTM, so it runs inside the XTM or a page with that folder. The XTM uses it so (`src/views/discovery-view.ts`):
+
+  ```ts
+  import { Bcp008View } from '../../NMOS-BCP-008.WBSps.ca/web';
+  ```
+- **Licence**: Apache 2.0 ([LICENSE](LICENSE), [NOTICE](NOTICE)). Keep the notices. Ward-Beck Systems is a trademark; the licence does not cover the name.
+<!-- /made:reuse -->
+
+## Test
+
+<!-- made:test -->
+The tests and the procedure by hand: [TEST.md](TEST.md). From the XTM's folder:
+
+```sh
+node tools/module-test.mjs NMOS-BCP-008.WBSps.ca
+```
+<!-- /made:test -->
 
 ## GENERATOR: a status for each item of the Tap
 
@@ -61,25 +317,9 @@ Tap's own node. It walks each one and keeps open the controls that hold a status
 - RESET invokes `ResetCountersAndMessages` on the device.
 - 20 s after the face leaves the screen, nothing stays open.
 
-## Controls
-
-| Control | What it does |
-|---|---|
-| ‹ › (GENERATOR) | Steps through the groups: RECEIVERS, SENDERS, MODULES, BUCKETS, with the count of each |
-| DELAY | Sets `statusReportingDelay` of each monitor. Each click goes to the next step: 0, 1, 2, 3, 5, 10, 30 s |
-| RESET (GENERATOR) | `ResetCountersAndMessages` on each monitor |
-| ALL LIVE | Shows only while a force holds a status. Releases each force |
-| A row | Opens its card: the domains with their light, message and counter. The worst rows show first, 8 on a page |
-| Lamp keys (card) | Hold the domain at Unhealthy, PartiallyHealthy, Healthy or Inactive (FORCE) |
-| LIVE (card) | Releases the force of the domain |
-| BACK, NEXT | Step through the pages |
-| RESET (MONITOR card) | `ResetCountersAndMessages` on that monitor's device |
-
-Without the Tap, each module shows **NO TAP**.
-
 ## API (on the Tap, `localhost:8467`)
 
-    GET  /api/bcp008                 {generator: {delay, counts, monitors}, monitor: {devices, looked, states}, events}
+GET  /api/bcp008                 {generator: {delay, counts, monitors}, monitor: {devices, looked, states}, events}
     GET  /api/bcp008/dead            the dead transmitters: {dead: [{id, label, at}]}
     GET  /api/bcp008/monitors        the generator's monitors (NMOS IS-12 builds its objects from them)
     GET  /api/bcp008/monitor?key=    one: {props: {"3p1": …}, touchpoints}
