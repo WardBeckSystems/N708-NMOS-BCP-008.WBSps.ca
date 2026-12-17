@@ -319,7 +319,7 @@ Tap's own node. It walks each one and keeps open the controls that hold a status
 
 ## API (on the Tap, `localhost:8467`)
 
-GET  /api/bcp008                 {generator: {delay, counts, monitors}, monitor: {devices, looked, states}, events}
+    GET  /api/bcp008                 {generator: {delay, counts, monitors}, monitor: {devices, looked, states}, events}
     GET  /api/bcp008/dead            the dead transmitters: {dead: [{id, label, at}]}
     GET  /api/bcp008/monitors        the generator's monitors (NMOS IS-12 builds its objects from them)
     GET  /api/bcp008/monitor?key=    one: {props: {"3p1": …}, touchpoints}
