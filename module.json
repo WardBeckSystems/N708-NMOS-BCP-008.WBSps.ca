@@ -8,7 +8,7 @@
       "view": "discovery",
       "archive": null,
       "from": null,
-      "core": { "repo": "WardBeckSystems/NMOS-BCP-008.WBSps.ca", "path": "rust/src", "crate": "wbs-bcp008" },
+      "core": { "repo": "WardBeckSystems/N708-NMOS-BCP-008.WBSps.ca", "path": "rust/src", "crate": "wbs-bcp008" },
       "engine": { "plugin": "bcp008", "device": "generator" },
       "io": { "in": "data", "out": "data" },
       "guide": [
@@ -28,7 +28,7 @@
       "view": "discovery",
       "archive": null,
       "from": null,
-      "core": { "repo": "WardBeckSystems/NMOS-BCP-008.WBSps.ca", "path": "rust/src", "crate": "wbs-bcp008" },
+      "core": { "repo": "WardBeckSystems/N708-NMOS-BCP-008.WBSps.ca", "path": "rust/src", "crate": "wbs-bcp008" },
       "engine": { "plugin": "bcp008", "device": "monitor" },
       "io": { "in": "data", "out": "data" },
       "guide": [

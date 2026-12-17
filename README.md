@@ -3,8 +3,8 @@
 <!-- made:top -->
 | Module | What it does | Live module | Archive document | Core code |
 |---|---|---|---|---|
-| **N708 NMOS BCP-008 Status Generator** | A STATUS FOR EACH STREAM, MODULE AND BUCKET | [#discovery-6](https://xtm.wbsps.ca/#discovery-6) | new module | [wbs-bcp008](https://github.com/WardBeckSystems/NMOS-BCP-008.WBSps.ca/tree/main/rust/src) |
-| **N708 NMOS BCP-008 Status Monitor** | EVERY STATUS HEARD ON NMOS | [#discovery-6](https://xtm.wbsps.ca/#discovery-6) | new module | [wbs-bcp008](https://github.com/WardBeckSystems/NMOS-BCP-008.WBSps.ca/tree/main/rust/src) |
+| **N708 NMOS BCP-008 Status Generator** | A STATUS FOR EACH STREAM, MODULE AND BUCKET | [#discovery-6](https://xtm.wbsps.ca/#discovery-6) | new module | [wbs-bcp008](https://github.com/WardBeckSystems/N708-NMOS-BCP-008.WBSps.ca/tree/main/rust/src) |
+| **N708 NMOS BCP-008 Status Monitor** | EVERY STATUS HEARD ON NMOS | [#discovery-6](https://xtm.wbsps.ca/#discovery-6) | new module | [wbs-bcp008](https://github.com/WardBeckSystems/N708-NMOS-BCP-008.WBSps.ca/tree/main/rust/src) |
 <!-- /made:top -->
 
 **N708** is the NMOS BCP-008 module of the Ward-Beck console. It holds the AMWA **NMOS BCP-008** traffic-light status of the Ward-Beck Audio Tap
@@ -130,7 +130,7 @@ The Tap answers on `http://localhost:8467`. The answers below are from a Tap wit
 <!-- made:hooks -->
 ### DSP and engine
 
-Crate [`wbs-bcp008`](https://github.com/WardBeckSystems/NMOS-BCP-008.WBSps.ca/tree/main/rust/src)
+Crate [`wbs-bcp008`](https://github.com/WardBeckSystems/N708-NMOS-BCP-008.WBSps.ca/tree/main/rust/src)
 
 <details>
 <summary>52 public items</summary>
