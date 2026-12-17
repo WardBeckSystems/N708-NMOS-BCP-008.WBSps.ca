@@ -1,0 +1,17 @@
+{
+  "view": "discovery-nmos-bcp-008",
+  "modules": [
+    {
+      "model": "N708",
+      "keys": 0,
+      "lit": [],
+      "dm": []
+    },
+    {
+      "model": "N708",
+      "keys": 0,
+      "lit": [],
+      "dm": []
+    }
+  ]
+}

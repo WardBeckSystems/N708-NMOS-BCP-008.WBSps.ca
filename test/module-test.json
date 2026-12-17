@@ -1,6 +1,6 @@
 {
   "views": [
-    {"view": "discovery", "page": {"[data-b8=\"gen\"]": 1, "[data-b8=\"mon\"]": 1}, "text": ["N708"]}
+    {"view": "discovery", "tab": "NMOS BCP-008", "minModules": 2, "models": ["N708"], "selectors": {"[data-b8=\"gen\"]": 1, "[data-b8=\"mon\"]": 1}}
   ],
   "rust": {"crates": ["wbs-bcp008", "wbs-is12"]},
   "api": [

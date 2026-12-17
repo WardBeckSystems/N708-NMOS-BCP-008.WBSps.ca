@@ -15,7 +15,7 @@ The command uses [test/module-test.json](test/module-test.json). It checks these
 | The links | The links in the README and TEST |
 | `cargo test -p wbs-bcp008` | The BCP-008 rules: Healthy on activation and a worse status held for the delay, worse at once, better only after the delay, Inactive at once on deactivation, the transition counters, autoReset, the "Previously: …" messages, the reset of the counters. The stable UUIDs and the plain roles. |
 | `cargo test -p wbs-is12` | The monitors as IS-12 objects in their blocks. Get, Set and the counter methods. A monitor that goes and comes back keeps its oid. |
-| The face | The DISCOVERY view has the two modules, N708 |
+| The face | The NMOS BCP-008 tab of DISCOVERY shows N708 at the top right, and nothing reaches past a module. With `--golden`: the same as `test/golden/` |
 | `GET /api/bcp008` (only when the Tap answers) | The keys `generator`, `monitor`, `events` |
 | `GET /api/bcp008/monitors` (only when the Tap answers) | It answers |
 
