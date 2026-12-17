@@ -1,4 +1,7 @@
 {
+  "views": [
+    {"view": "discovery", "page": {"[data-b8=\"gen\"]": 1, "[data-b8=\"mon\"]": 1}, "text": ["N708"]}
+  ],
   "rust": {"crates": ["wbs-bcp008", "wbs-is12"]},
   "api": [
     {"path": "/api/bcp008", "keys": ["generator", "monitor", "events"]},

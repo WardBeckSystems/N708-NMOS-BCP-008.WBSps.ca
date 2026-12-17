@@ -57,7 +57,9 @@ const forgetGone = (): void => {
 const moduleOf = (el: Element) => {
   let m: Element | null = el.parentElement;
   while (m && !m.querySelector(':scope > .wbs-mod-does')) m = m.parentElement;
-  return m?.querySelector(':scope > .wbs-mod-does')?.textContent?.trim() ?? '';
+  // A title in two halves (src/modules/foot-title.ts) keeps its words in data-does: its text alone has no space between.
+  const foot = m?.querySelector<HTMLElement>(':scope > .wbs-mod-does');
+  return ((foot?.classList.contains('does-split') && foot.dataset.does) || foot?.textContent || '').trim();
 };
 
 /**

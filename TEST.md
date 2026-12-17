@@ -15,6 +15,7 @@ The command uses [test/module-test.json](test/module-test.json). It checks these
 | The links | The links in the README and TEST |
 | `cargo test -p wbs-bcp008` | The BCP-008 rules: Healthy on activation and a worse status held for the delay, worse at once, better only after the delay, Inactive at once on deactivation, the transition counters, autoReset, the "Previously: …" messages, the reset of the counters. The stable UUIDs and the plain roles. |
 | `cargo test -p wbs-is12` | The monitors as IS-12 objects in their blocks. Get, Set and the counter methods. A monitor that goes and comes back keeps its oid. |
+| The face | The DISCOVERY view has the two modules, N708 |
 | `GET /api/bcp008` (only when the Tap answers) | The keys `generator`, `monitor`, `events` |
 | `GET /api/bcp008/monitors` (only when the Tap answers) | It answers |
 
@@ -35,7 +36,7 @@ asked.
 
 ## Test by hand
 
-1. Open NMOS ▸ NMOS BCP-008. On the GENERATOR, push › to SENDERS. Make sure that each MXL flow shows, green while it is
+1. Open NMOS ▸ NMOS BCP-008. Make sure that both modules show N708 at the top right. On the GENERATOR, push › to SENDERS. Make sure that each MXL flow shows, green while it is
    written.
 2. Click a sender. Make sure that the card shows its domains (link, transmission, sync, essence).
 3. Push the red lamp key on ESSENCE. Make sure that the row turns red at once and shows FORCED. Make sure that the

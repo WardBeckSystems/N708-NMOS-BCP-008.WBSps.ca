@@ -1,8 +1,8 @@
-# NMOS BCP-008: traffic-light status
+# NMOS BCP-008 (N708): traffic-light status
 
-NMOS-BCP-008.WBSps.ca holds the AMWA **NMOS BCP-008** traffic-light status of the Ward-Beck Audio Tap
+**N708** is the NMOS BCP-008 module of the Ward-Beck console. It holds the AMWA **NMOS BCP-008** traffic-light status of the Ward-Beck Audio Tap
 ([BCP-008-01](https://specs.amwa.tv/bcp-008-01/latest/) receivers, [BCP-008-02](https://specs.amwa.tv/bcp-008-02/latest/)
-senders), as two modules: GENERATOR and MONITOR.
+senders), as two modules: BCP-008 GENERATOR and BCP-008 MONITOR. Both show N708 at the top right.
 
 - The XTM shows them as a tab of the Discovery bay under **NMOS → NMOS BCP-008** (`web/`).
 - The Ward-Beck Audio Tap runs them (`/api/bcp008`, crate `wbs-bcp008`, `rust/`).
@@ -94,11 +94,20 @@ path). It does not keep the forces.
 
 - Tap: `modules/NMOS-BCP-008.WBSps.ca`. Its `rust/` is a workspace member, and the host plugs it in.
 - The BCP-008 classes and datatypes that the IS-12 node serves are AMWA's own (`nmos-control-feature-sets/monitoring`),
-  bundled in [NMOS-IS-12.WBSps.ca](https://github.com/WardBeckSystems/NMOS-IS-12.WBSps.ca) `rust/models/`.
+  bundled in the library `wbs-nmos-model` (the Tap's `utils/nmos-model/models/`).
 - XTM: `NMOS-BCP-008.WBSps.ca/`.
   - `Bcp008View` mounts in `src/views/discovery-view.ts` (bucket page "NMOS BCP-008").
   - `startRackReport()` starts in `src/app.ts`.
   - `css/xtm.css` imports `web/bcp008.css`.
+
+## Use it in your own work
+
+- **As a status source:** open `ws://<host>:9014/x-nmos/ncp/v1.0/bcp008` with any IS-12 controller. FORCE makes it a
+  test source.
+- **As a status reader:** `GET /api/bcp008` gives each monitor heard on the network, in one JSON.
+- **As a crate:** `wbs-bcp008` builds in the workspace of the Ward-Beck Audio Tap. Its `status::Machine` holds the rules
+  of BCP-008 with no network: readings in, lights out. See [rust/examples/use_it.rs](rust/examples/use_it.rs):
+  `cargo run -p wbs-bcp008 --example use_it`.
 
 ## Not yet
 
@@ -117,10 +126,12 @@ console receivers and senders are read-only on IS-05 (Discovery's node). Thus th
 | `rust/src/watch.rs` | The MONITOR: the IS-12 client that walks and subscribes to each device with monitors |
 | `rust/src/store.rs` | The settings in `bcp008.json` |
 | `rust/src/plugin.rs` | The plugin for the Tap host: the routes, the devices and the start |
+| `rust/examples/use_it.rs` | The example: the rules of one receiver |
 | `rust/build.rs` | Writes the plugin's endpoint catalogue |
 | `web/index.ts` | The face: the GENERATOR and MONITOR modules, their poll and their clicks |
 | `web/rack-report.ts` | The report of the bucket on screen, from each page |
 | `web/bcp008.css` | The face's styles |
+| `module.json` | The cards: model, name, engine and guide of each face |
 | `test/module-test.json` | The checks for `tools/module-test.mjs` (see [TEST.md](TEST.md)) |
 
 The face imports the NMOS list parts (`esc`) through the XTM shell (`src/modules/nmos.ts`), not from

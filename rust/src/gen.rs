@@ -45,6 +45,7 @@ const WANT_FOR: Duration = Duration::from_secs(20);
 #[derive(Clone, Debug, Default)]
 pub struct Rack {
     pub name: String,
+    /// The number of modules on screen.
     pub modules: usize,
     pub alarms: Vec<String>,
     pub at: f64,

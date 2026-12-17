@@ -1,0 +1,42 @@
+{
+  "modules": [
+    {
+      "model": "N708",
+      "name": "NMOS BCP-008 Status Generator",
+      "foot": "BCP-008 GENERATOR",
+      "does": "A STATUS FOR EACH STREAM, MODULE AND BUCKET",
+      "view": "discovery",
+      "archive": null,
+      "from": null,
+      "core": { "repo": "WardBeckSystems/NMOS-BCP-008.WBSps.ca", "path": "rust/src", "crate": "wbs-bcp008" },
+      "engine": { "plugin": "bcp008", "device": "generator" },
+      "io": { "in": "data", "out": "data" },
+      "guide": [
+        "PUSH › to pick a group.",
+        "PUSH DELAY to set the wait in seconds.",
+        "PUSH a line to open its card.",
+        "PUSH a lamp key to force a status.",
+        "PUSH LIVE to let it go.",
+        "WATCH the light show the real status again."
+      ]
+    },
+    {
+      "model": "N708",
+      "name": "NMOS BCP-008 Status Monitor",
+      "foot": "BCP-008 MONITOR",
+      "does": "EVERY STATUS HEARD ON NMOS",
+      "view": "discovery",
+      "archive": null,
+      "from": null,
+      "core": { "repo": "WardBeckSystems/NMOS-BCP-008.WBSps.ca", "path": "rust/src", "crate": "wbs-bcp008" },
+      "engine": { "plugin": "bcp008", "device": "monitor" },
+      "io": { "in": "data", "out": "data" },
+      "guide": [
+        "WATCH HEARD count the lights it found.",
+        "PUSH a line to open its card.",
+        "PUSH RESET to clear its counters.",
+        "WATCH the counters on the card go away."
+      ]
+    }
+  ]
+}

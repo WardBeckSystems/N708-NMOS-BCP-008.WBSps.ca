@@ -15,6 +15,8 @@
  * - MONITOR: each BCP-008 monitor heard on the IS-12 devices on the network (this TAP's own too), subscribed. Its
  *   traffic light is live, the worst first. A click on a row opens its domains. RESET resets it on its device.
  *
+ * Both show the model number N708 at the top right, and BCP-008 with their name at the foot.
+ *
  * A traffic light: red Unhealthy, yellow PartiallyHealthy, green Healthy, dark Inactive (or NotUsed).
  */
 
@@ -79,7 +81,7 @@ export class Bcp008View {
   build(): this {
     const mod = (kind: string, foot: string) => `
       <section class="dv-m498 b8-mod" data-b8="${kind}" data-rack-units="2" style="--rack-units:2"${kind === 'gen' ? ' data-rack-break="page" data-rack-group="NMOS BCP-008"' : ''} aria-label="BCP-008 ${foot}">
-        <div class="dv-m498-top"><span>WBS</span><i class="dv-screw"></i><span>BCP-008</span></div><div class="wbs-mod-does">${foot}</div>
+        <div class="dv-m498-top"><span>WBS</span><i class="dv-screw"></i><span>N708</span></div><div class="wbs-mod-does">BCP-008 ${foot}</div>
         <div class="b8-head" data-b8-head="${kind}"></div>
         <div class="dv-m498-body b8-rows" data-b8-rows="${kind}"></div>
         <div class="nmos-pager" data-b8-pager="${kind}"></div>
@@ -254,7 +256,7 @@ export class Bcp008View {
   private apiOf(el: Element): ApiTarget | null {
     if (!this.el.contains(el)) return null;
     const d = (el as HTMLElement).dataset;
-    const module = 'BCP-008 NMOS';
+    const module = 'N708 NMOS BCP-008';
     const does = 'Traffic-light status (AMWA BCP-008): a status for every receiver, transmitter, TAP module and bucket on screen, and every status heard';
     const read = '/api/bcp008';
     if (d.b8Act === 'delay') return { module, does, control: 'DELAY', value: `${this.d?.generator?.delay ?? 3} s`, range: DELAYS.join(' | '), method: 'POST', path: read, body: { delay: 3 }, read: `${read} → generator.delay` };
