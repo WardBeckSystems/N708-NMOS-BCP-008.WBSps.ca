@@ -9,13 +9,13 @@
 //!   something is routed to it. connection: each input flow written (Healthy), some stopped (PartiallyHealthy), none
 //!   (Unhealthy). stream: each input flow is there and at the destination's rate. The lost packet counters count the
 //!   stops of each input.
-//! - senders: each MXL flow. The touchpoint is Discovery's IS-04 sender of that flow. Active after the first write.
+//! - senders: each MXL (Media eXchange Layer) flow. The touchpoint is Discovery's IS-04 sender of that flow. Active after the first write.
 //!   transmission: Healthy (shared memory loses nothing). essence: written now (Healthy), stopped (Unhealthy). The
 //!   transmission error counter counts its stops.
 //! - modules: each Tap module, an NcStatusMonitor. The touchpoint is its IS-12 device. Active while a device of it is
 //!   on. Unhealthy when each flow that it writes has stopped. PartiallyHealthy when some have, or when a flow that it
 //!   reads has stopped.
-//! - racks: the rack that each XTM page has on screen (POST {"rack"}: its name, modules and the dot alarms that show),
+//! - racks: the rack that each XTM (Ward-Beck XTM console) page has on screen (POST {"rack"}: its name, modules and the dot alarms that show),
 //!   an NcStatusMonitor. Unhealthy with alarms on half its modules or more, PartiallyHealthy with fewer. Inactive 30 s
 //!   after the last report of the page.
 //!
@@ -23,8 +23,8 @@
 //! house clock: this Tap is the source, "internal"). A FORCE (POST {"force"}) holds any domain of any monitor at a
 //! status, so that the generator is a test source for controllers.
 //!
-//! This file holds the monitor set and the rules' input. sample.rs reads the Tap. Used by lib.rs (the API), store.rs
-//! (the settings), sample.rs (role, uuid) and NMOS IS-12 (through GET /api/bcp008/monitors).
+//! This file holds the monitor set and the rules' input. sample.rs reads the Tap. Used by lib.rs (the API (Application Programming Interface)),
+//! store.rs (the settings), sample.rs (role, uuid) and NMOS (Networked Media Open Specifications) IS-12 (through GET /api/bcp008/monitors).
 
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
@@ -35,7 +35,7 @@ use crate::sample::{Entry, Sampler};
 use crate::status::{Class, Machine, Raw, Reading, INACTIVE, PARTIAL, UNHEALTHY};
 
 /// A rack whose page sent no report for this long (seconds) becomes Inactive.
-const RACK_STALE_S: f64 = 30.0;
+const RACK_STALE_SECONDS: f64 = 30.0;
 /// The generator reads for this long after the last ask.
 const WANT_FOR: Duration = Duration::from_secs(20);
 
@@ -53,8 +53,8 @@ pub struct Rack {
 
 /// One monitor of the generator: what it watches and its rules' state.
 ///
-/// Why: NMOS IS-12 serves each Mon as an object, and the face shows it as a row.
-pub struct Mon {
+/// Why: NMOS IS-12 serves each Monitor as an object, and the face shows it as a row.
+pub struct Monitor {
     pub key: String,
     pub group: &'static str,
     pub role: String,
@@ -64,14 +64,15 @@ pub struct Mon {
     pub machine: Machine,
 }
 
-impl Mon {
-    /// Gives the monitor as JSON: key, group, role, label, classId, touchpoints, props, lights, active, forced.
+impl Monitor {
+    /// Gives the monitor as JSON (JavaScript Object Notation): key, group, role, label, classId, touchpoints, `props`
+    /// (the properties), lights, active, forced.
     ///
     /// Why: NMOS IS-12 builds its objects from it, and the face draws the rows from it.
     pub fn json(&self, forced: &[String]) -> Value {
         json!({
             "key": self.key, "group": self.group, "role": self.role, "label": self.label, "sub": self.sub, "classId": self.machine.class.id(),
-            "touchpoints": self.touchpoints(), "props": self.machine.props(), "lights": self.machine.lights(), "active": self.machine.active(),
+            "touchpoints": self.touchpoints(), "props": self.machine.properties(), "lights": self.machine.lights(), "active": self.machine.active(),
             "forced": forced,
         })
     }
@@ -80,7 +81,7 @@ impl Mon {
     /// Why: a controller finds the receiver, sender or device of a monitor through its touchpoint.
     pub fn touchpoints(&self) -> Value {
         match &self.touchpoint {
-            Some((t, id)) => json!([{"contextNamespace": "x-nmos", "resource": {"resourceType": t, "id": id}}]),
+            Some((resource_type, id)) => json!([{"contextNamespace": "x-nmos", "resource": {"resourceType": resource_type, "id": id}}]),
             None => json!([]),
         }
     }
@@ -90,8 +91,8 @@ impl Mon {
 /// The generator: its monitors, the racks, the forces and the settings.
 ///
 /// Why: the sampler thread, the API and NMOS IS-12 share this state through one mutex.
-pub struct Gen {
-    pub mons: BTreeMap<String, Mon>,
+pub struct Generator {
+    pub monitors: BTreeMap<String, Monitor>,
     pub racks: BTreeMap<String, Rack>,
     /// (key, domain) → the status that a force holds there, and its message.
     pub forced: BTreeMap<(String, String), Reading>,
@@ -104,58 +105,63 @@ pub struct Gen {
 }
 
 /// The one generator. Why: the Tap has one BCP-008 generator.
-static G: OnceLock<Mutex<Gen>> = OnceLock::new();
+static GENERATOR: OnceLock<Mutex<Generator>> = OnceLock::new();
 
 /// Gives the generator, but only when no other thread holds it.
 ///
 /// Why: the devices list must not wait for a reading. It needs only the counts.
-pub fn gen_try() -> Option<MutexGuard<'static, Gen>> {
-    G.get()?.try_lock().ok()
+pub fn generator_try() -> Option<MutexGuard<'static, Generator>> {
+    GENERATOR.get()?.try_lock().ok()
 }
 
 /// Gives the generator, locked. On the first call, it loads the saved settings.
 ///
 /// Why: each reader and writer of the generator goes through this lock.
-pub fn gen() -> MutexGuard<'static, Gen> {
-    G.get_or_init(|| {
-        let s = crate::saved();
-        let map_u = |k: &str| s[k].as_object().map(|m| m.iter().filter_map(|(a, b)| Some((a.clone(), b.as_u64()? as u32))).collect()).unwrap_or_default();
-        let map_b = |k: &str| s[k].as_object().map(|m| m.iter().filter_map(|(a, b)| Some((a.clone(), b.as_bool()?))).collect()).unwrap_or_default();
-        Mutex::new(Gen {
-            mons: BTreeMap::new(),
-            racks: BTreeMap::new(),
-            forced: BTreeMap::new(),
-            delays: map_u("delays"),
-            auto_reset: map_b("autoReset"),
-            default_delay: s["delay"].as_u64().map(|v| v as u32).unwrap_or(3),
-            ready: false,
+pub fn generator() -> MutexGuard<'static, Generator> {
+    GENERATOR
+        .get_or_init(|| {
+            let saved = crate::saved();
+            let map_of_numbers = |key: &str| {
+                saved[key].as_object().map(|object| object.iter().filter_map(|(name, value)| Some((name.clone(), value.as_u64()? as u32))).collect()).unwrap_or_default()
+            };
+            let map_of_booleans = |key: &str| {
+                saved[key].as_object().map(|object| object.iter().filter_map(|(name, value)| Some((name.clone(), value.as_bool()?))).collect()).unwrap_or_default()
+            };
+            Mutex::new(Generator {
+                monitors: BTreeMap::new(),
+                racks: BTreeMap::new(),
+                forced: BTreeMap::new(),
+                delays: map_of_numbers("delays"),
+                auto_reset: map_of_booleans("autoReset"),
+                default_delay: saved["delay"].as_u64().map(|delay| delay as u32).unwrap_or(3),
+                ready: false,
+            })
         })
-    })
-    .lock()
-    .unwrap_or_else(|e| e.into_inner())
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
-/// Gives a stable UUID (version 5 layout) from a name.
+/// Gives a stable UUID (Universally Unique Identifier, version 5 layout) from a name.
 ///
 /// Why: Discovery and IS-12 make their ids the same way, so that the touchpoints are their ids.
 pub fn uuid(name: &str) -> String {
-    let h = |seed: u64| name.bytes().fold(seed, |h, b| (h ^ b as u64).wrapping_mul(0x0100_0000_01b3));
-    let (a, b) = (h(0xcbf2_9ce4_8422_2325), h(0x8422_2325_cbf2_9ce4 ^ 0x5bd1_e995));
-    let mut x = [0u8; 16];
-    x[..8].copy_from_slice(&a.to_be_bytes());
-    x[8..].copy_from_slice(&b.to_be_bytes());
-    x[6] = (x[6] & 0x0f) | 0x50;
-    x[8] = (x[8] & 0x3f) | 0x80;
-    let s: String = x.iter().map(|b| format!("{b:02x}")).collect();
-    format!("{}-{}-{}-{}-{}", &s[0..8], &s[8..12], &s[12..16], &s[16..20], &s[20..32])
+    let hash = |seed: u64| name.bytes().fold(seed, |hash, byte| (hash ^ byte as u64).wrapping_mul(0x0100_0000_01b3));
+    let (first_half, second_half) = (hash(0xcbf2_9ce4_8422_2325), hash(0x8422_2325_cbf2_9ce4 ^ 0x5bd1_e995));
+    let mut bytes = [0u8; 16];
+    bytes[..8].copy_from_slice(&first_half.to_be_bytes());
+    bytes[8..].copy_from_slice(&second_half.to_be_bytes());
+    bytes[6] = (bytes[6] & 0x0f) | 0x50;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    let hexadecimal: String = bytes.iter().map(|byte| format!("{byte:02x}")).collect();
+    format!("{}-{}-{}-{}-{}", &hexadecimal[0..8], &hexadecimal[8..12], &hexadecimal[12..16], &hexadecimal[16..20], &hexadecimal[20..32])
 }
 
 /// Gives a role: letters, digits, '-' and '_' only. Other characters become '-'.
 ///
 /// Why: an IS-12 role must be plain. The sampler and the racks make roles from flow and slot names.
-pub(crate) fn role(s: &str) -> String {
-    let r: String = s.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '-' }).collect();
-    r.trim_matches('-').to_string()
+pub(crate) fn role(name: &str) -> String {
+    let role: String = name.chars().map(|character| if character.is_ascii_alphanumeric() || character == '-' || character == '_' { character } else { '-' }).collect();
+    role.trim_matches('-').to_string()
 }
 
 
@@ -168,12 +174,12 @@ static WANTED: Mutex<Option<Instant>> = Mutex::new(None);
 ///
 /// Why: nothing must run off screen ("lazy off screen").
 pub fn want() {
-    *WANTED.lock().unwrap_or_else(|e| e.into_inner()) = Some(Instant::now());
+    *WANTED.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(Instant::now());
 }
 
 /// Tells if the last ask was less than WANT_FOR ago. Why: the sampler thread sleeps when nobody asks.
 fn wanted() -> bool {
-    WANTED.lock().unwrap_or_else(|e| e.into_inner()).is_some_and(|t| t.elapsed() < WANT_FOR)
+    WANTED.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).is_some_and(|asked| asked.elapsed() < WANT_FOR)
 }
 
 
@@ -184,24 +190,24 @@ pub fn start() {
     std::thread::Builder::new()
         .name("bcp008-gen".into())
         .spawn(|| {
-            let mut s = Sampler::default();
+            let mut sampler = Sampler::default();
             while !wbs_common::is_shutting_down() {
                 std::thread::sleep(Duration::from_millis(1000));
                 if !wanted() {
                     // Off screen: keep nothing. A flow that is seen again starts with no history.
-                    s = Sampler::default();
+                    sampler = Sampler::default();
                     continue;
                 }
                 let now = wbs_common::now_f64();
-                let entries = s.gather(now);
-                gen().apply(entries, now);
+                let entries = sampler.gather(now);
+                generator().apply(entries, now);
             }
         })
         .ok();
 }
 
 
-impl Gen {
+impl Generator {
     /// Gives a new rules' state for a monitor, with its saved delay and autoReset. Why: a new monitor starts here.
     fn machine(&self, key: &str, class: Class) -> Machine {
         Machine::new(class, self.delays.get(key).copied().unwrap_or(self.default_delay), self.auto_reset.get(key).copied().unwrap_or(true))
@@ -212,56 +218,56 @@ impl Gen {
     ///
     /// Why: the sampler thread calls it after each reading.
     fn apply(&mut self, mut raws: Vec<Entry>, now: f64) {
-        for (slot, rk) in &self.racks {
-            let fresh = now - rk.at < RACK_STALE_S;
-            let r = if rk.alarms.is_empty() {
+        for (slot, rack) in &self.racks {
+            let fresh = now - rack.at < RACK_STALE_SECONDS;
+            let reading = if rack.alarms.is_empty() {
                 Reading::ok()
-            } else if rk.alarms.len() * 2 >= rk.modules.max(1) {
-                Reading::new(UNHEALTHY, Some(rk.alarms.join("; ")))
+            } else if rack.alarms.len() * 2 >= rack.modules.max(1) {
+                Reading::new(UNHEALTHY, Some(rack.alarms.join("; ")))
             } else {
-                Reading::new(PARTIAL, Some(rk.alarms.join("; ")))
+                Reading::new(PARTIAL, Some(rack.alarms.join("; ")))
             };
             raws.push((
-                format!("rack:{slot}"), "racks", format!("rack-{}", role(&slot.to_lowercase())), if fresh { rk.name.clone() } else { format!("BUCKET {slot}") },
-                if fresh { format!("{} modules", rk.modules) } else { "not on screen".into() }, None, Class::Status,
-                Raw { active: fresh, domains: [Reading::ok(), r, Reading::new(INACTIVE, None), Reading::ok()], ..Default::default() },
+                format!("rack:{slot}"), "racks", format!("rack-{}", role(&slot.to_lowercase())), if fresh { rack.name.clone() } else { format!("BUCKET {slot}") },
+                if fresh { format!("{} modules", rack.modules) } else { "not on screen".into() }, None, Class::Status,
+                Raw { active: fresh, domains: [Reading::ok(), reading, Reading::new(INACTIVE, None), Reading::ok()], ..Default::default() },
             ));
         }
-        let keys: Vec<String> = raws.iter().map(|r| r.0.clone()).collect();
-        for (key, group, rl, lb, sub, tp, class, mut raw) in raws {
-            let dn = class.domains();
-            for ((k, dom), rd) in &self.forced {
-                if *k != key {
+        let keys: Vec<String> = raws.iter().map(|entry| entry.0.clone()).collect();
+        for (key, group, role, label, sub, touchpoint, class, mut raw) in raws {
+            let domain_names = class.domains();
+            for ((forced_key, domain), forced_reading) in &self.forced {
+                if *forced_key != key {
                     continue;
                 }
-                if dom == "active" {
-                    raw.active = rd.status != INACTIVE;
-                } else if dom == "overall" && class == Class::Status {
-                    raw.domains[1] = rd.clone();
-                } else if let Some(i) = dn.iter().position(|d| d == dom) {
-                    raw.domains[i] = rd.clone();
+                if domain == "active" {
+                    raw.active = forced_reading.status != INACTIVE;
+                } else if domain == "overall" && class == Class::Status {
+                    raw.domains[1] = forced_reading.clone();
+                } else if let Some(domain_index) = domain_names.iter().position(|name| name == domain) {
+                    raw.domains[domain_index] = forced_reading.clone();
                 }
             }
-            let machine = match self.mons.remove(&key) {
-                Some(m) if m.machine.class == class => m.machine,
+            let machine = match self.monitors.remove(&key) {
+                Some(monitor) if monitor.machine.class == class => monitor.machine,
                 _ => self.machine(&key, class),
             };
-            let mut m = Mon { key: key.clone(), group, role: rl, label: lb, sub, touchpoint: tp, machine };
-            m.machine.step(&raw, now);
-            self.mons.insert(key, m);
+            let mut monitor = Monitor { key: key.clone(), group, role, label, sub, touchpoint, machine };
+            monitor.machine.step(&raw, now);
+            self.monitors.insert(key, monitor);
         }
-        self.mons.retain(|k, _| keys.contains(k));
+        self.monitors.retain(|key, _| keys.contains(key));
         self.ready = true;
     }
 
     /// Gives the forced domains of a monitor. Why: the face marks them FORCED.
     pub fn forced_of(&self, key: &str) -> Vec<String> {
-        self.forced.keys().filter(|(k, _)| k == key).map(|(_, d)| d.clone()).collect()
+        self.forced.keys().filter(|(forced_key, _)| forced_key == key).map(|(_, domain)| domain.clone()).collect()
     }
 
     /// Gives each monitor as JSON. Why: IS-12 and the face read the monitors in this form.
     pub fn list(&self) -> Vec<Value> {
-        self.mons.values().map(|m| m.json(&self.forced_of(&m.key))).collect()
+        self.monitors.values().map(|monitor| monitor.json(&self.forced_of(&monitor.key))).collect()
     }
 }
 
@@ -270,13 +276,13 @@ impl Gen {
 /// Why: GET /api/bcp008/monitors, which NMOS IS-12 reads to build its objects.
 pub fn monitors() -> Vec<Value> {
     want();
-    gen().list()
+    generator().list()
 }
 
 /// Gives one monitor's properties and touchpoints, or null. Why: GET /api/bcp008/monitor, for an IS-12 Get.
 pub fn monitor(key: &str) -> Value {
     want();
-    gen().mons.get(key).map(|m| json!({"props": m.machine.props(), "touchpoints": m.touchpoints()})).unwrap_or(Value::Null)
+    generator().monitors.get(key).map(|monitor| json!({"props": monitor.machine.properties(), "touchpoints": monitor.touchpoints()})).unwrap_or(Value::Null)
 }
 
 #[cfg(test)]

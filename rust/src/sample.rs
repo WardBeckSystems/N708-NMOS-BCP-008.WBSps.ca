@@ -2,7 +2,8 @@
 //! The GENERATOR's sampler: one reading of each receiver, sender and module of the Tap, before the BCP-008 rules.
 //!
 //! Why a separate file: the read of the Tap (flows, router, modules, link) is one job. The monitor set and the rules
-//! (gen.rs, status.rs) are another. Used by gen.rs: its thread calls Sampler::gather each second while asked.
+//! (generator.rs, status.rs) are another. Used by generator.rs: its thread calls Sampler::gather each second while
+//! asked.
 
 use serde_json::Value;
 use std::collections::HashMap;
@@ -10,15 +11,15 @@ use std::sync::OnceLock;
 use std::time::Duration;
 use wbs_plugin::services;
 
-use crate::gen::{role, uuid};
+use crate::generator::{role, uuid};
 use crate::status::{Class, Raw, Reading, HEALTHY, INACTIVE, PARTIAL, UNHEALTHY};
 
 /// A flow has stopped when it is not written for this long (seconds).
-const STOPPED_S: f64 = 1.0;
+const STOPPED_SECONDS: f64 = 1.0;
 /// The interval (seconds) at which the sampler reads the flow labels and rates again.
-const INFO_EVERY_S: f64 = 30.0;
+const FACTS_EVERY_SECONDS: f64 = 30.0;
 /// The interval (seconds) at which the sampler lists the modules' devices again.
-const MODULES_EVERY_S: f64 = 10.0;
+const MODULES_EVERY_SECONDS: f64 = 10.0;
 
 /// The watched write head of one flow, and its stops.
 ///
@@ -35,44 +36,46 @@ struct Seen {
 
 /// One reading of one item, before the rules: (key, group, role, label, second line, touchpoint, class, raw).
 ///
-/// Why: Gen::apply makes or steps one monitor from each entry.
+/// Why: Generator::apply makes or steps one monitor from each entry.
 pub(crate) type Entry = (String, &'static str, String, String, String, Option<(&'static str, String)>, Class, Raw);
 
 /// Gives the name of the host's interface (the one with the Tap's address). It finds it once.
 ///
 /// Why: the link domain reads the carrier of this interface. Linux only (`ip`); else no name.
-fn iface() -> Option<String> {
-    static I: OnceLock<Option<String>> = OnceLock::new();
-    I.get_or_init(|| {
-        let want = wbs_net::host_v4().to_string();
-        let out = wbs_common::run_cmd(&["ip", "-o", "-4", "addr", "show"], Duration::from_secs(3))?;
-        out.lines().find_map(|l| {
-            let w: Vec<&str> = l.split_whitespace().collect();
-            let i = w.iter().position(|x| *x == "inet")?;
-            (w.get(i + 1)?.split('/').next()? == want).then(|| w.get(1).map(|n| n.trim_end_matches(':').to_string()))?
+fn interface() -> Option<String> {
+    static INTERFACE: OnceLock<Option<String>> = OnceLock::new();
+    INTERFACE
+        .get_or_init(|| {
+            let want = wbs_net::host_v4().to_string();
+            let output = wbs_common::run_cmd(&["ip", "-o", "-4", "addr", "show"], Duration::from_secs(3))?;
+            output.lines().find_map(|line| {
+                let words: Vec<&str> = line.split_whitespace().collect();
+                let inet_index = words.iter().position(|word| *word == "inet")?;
+                (words.get(inet_index + 1)?.split('/').next()? == want).then(|| words.get(1).map(|name| name.trim_end_matches(':').to_string()))?
+            })
         })
-    })
-    .clone()
+        .clone()
 }
 
-/// Gives a time of day, UTC. Why: a message with a time does not change each second, as a count of seconds does.
-fn clock(t: f64) -> String {
-    let s = t.max(0.0) as u64 % 86_400;
-    format!("{:02}:{:02}:{:02} UTC", s / 3600, s / 60 % 60, s % 60)
+/// Gives a time of day, UTC (Coordinated Universal Time). Why: a message with a time does not change each second, as a
+/// count of seconds does.
+fn clock(time: f64) -> String {
+    let seconds = time.max(0.0) as u64 % 86_400;
+    format!("{:02}:{:02}:{:02} UTC", seconds / 3600, seconds / 60 % 60, seconds % 60)
 }
 
 /// Gives the link reading: the carrier of the host's interface. Why: each receiver and sender has a link domain.
 fn link() -> Reading {
-    let Some(n) = iface() else { return Reading::new(HEALTHY, None) };
-    match std::fs::read_to_string(format!("/sys/class/net/{n}/operstate")).map(|s| s.trim().to_string()) {
-        Ok(s) if s == "down" || s == "lowerlayerdown" => Reading::new(UNHEALTHY, Some(format!("{n} is down"))),
+    let Some(name) = interface() else { return Reading::new(HEALTHY, None) };
+    match std::fs::read_to_string(format!("/sys/class/net/{name}/operstate")).map(|state| state.trim().to_string()) {
+        Ok(state) if state == "down" || state == "lowerlayerdown" => Reading::new(UNHEALTHY, Some(format!("{name} is down"))),
         _ => Reading::ok(),
     }
 }
 
-/// The facts of a flow that seldom change. Why: the sampler reads them each INFO_EVERY_S, not each second.
+/// The facts of a flow that seldom change. Why: the sampler reads them each FACTS_EVERY_SECONDS, not each second.
 #[derive(Clone, Default)]
-struct Info {
+struct FlowFacts {
     label: String,
     rate: u32,
     channels: usize,
@@ -84,8 +87,8 @@ struct Info {
 #[derive(Default)]
 pub(crate) struct Sampler {
     seen: HashMap<String, Seen>,
-    info: HashMap<String, Option<Info>>,
-    info_at: f64,
+    facts: HashMap<String, Option<FlowFacts>>,
+    facts_at: f64,
     modules: Vec<(String, Vec<wbs_plugin::Device>)>,
     modules_at: f64,
 }
@@ -95,23 +98,23 @@ impl Sampler {
     ///
     /// Why: the connection, essence and module readings depend on which flows run.
     fn heads(&mut self, ids: &[String], now: f64) {
-        let mx = services::mxl();
+        let media_exchange = services::mxl();
         for id in ids {
-            let head = mx.write_head(id).map(|h| h as u64).or_else(|| mx.write_index(id));
-            let s = self.seen.entry(id.clone()).or_insert_with(|| Seen { moved: now, ..Default::default() });
-            let first = !std::mem::replace(&mut s.looked, true);
+            let head = media_exchange.write_head(id).map(|write_head| write_head as u64).or_else(|| media_exchange.write_index(id));
+            let seen = self.seen.entry(id.clone()).or_insert_with(|| Seen { moved: now, ..Default::default() });
+            let first = !std::mem::replace(&mut seen.looked, true);
             match head {
-                Some(h) if first => s.head = h,
-                Some(h) if h != s.head => {
-                    s.ever = true;
-                    s.head = h;
-                    s.moved = now;
-                    s.stopped = false;
+                Some(head) if first => seen.head = head,
+                Some(head) if head != seen.head => {
+                    seen.ever = true;
+                    seen.head = head;
+                    seen.moved = now;
+                    seen.stopped = false;
                 }
                 _ => {
-                    if s.ever && !s.stopped && now - s.moved > STOPPED_S {
-                        s.stopped = true;
-                        s.stops += 1;
+                    if seen.ever && !seen.stopped && now - seen.moved > STOPPED_SECONDS {
+                        seen.stopped = true;
+                        seen.stops += 1;
                     }
                 }
             }
@@ -120,63 +123,64 @@ impl Sampler {
 
     /// Tells if a flow was written and has not stopped. Why: each reading asks it for each flow.
     fn running(&self, id: &str) -> bool {
-        self.seen.get(id).is_some_and(|s| s.ever && !s.stopped)
+        self.seen.get(id).is_some_and(|seen| seen.ever && !seen.stopped)
     }
 
-    /// Gives the facts of a flow, from the cache or from the MXL pool. Why: the stream reading compares the rates.
-    fn info(&mut self, id: &str) -> Option<Info> {
-        if let Some(i) = self.info.get(id) {
-            return i.clone();
+    /// Gives the facts of a flow, from the cache or from the MXL (Media eXchange Layer) pool. Why: the stream reading
+    /// compares the rates.
+    fn facts(&mut self, id: &str) -> Option<FlowFacts> {
+        if let Some(facts) = self.facts.get(id) {
+            return facts.clone();
         }
-        let i = services::mxl().flow_info(id).map(|f| Info { label: f.label, rate: f.sample_rate, channels: f.channel_count });
-        self.info.insert(id.to_string(), i.clone());
-        i
+        let facts = services::mxl().flow_info(id).map(|flow| FlowFacts { label: flow.label, rate: flow.sample_rate, channels: flow.channel_count });
+        self.facts.insert(id.to_string(), facts.clone());
+        facts
     }
 
     /// Gives the label of a flow, or its id. Why: the messages and the rows name flows by their labels.
     fn label(&mut self, id: &str) -> String {
-        self.info(id).map(|i| i.label).filter(|l| !l.is_empty()).unwrap_or_else(|| id.to_string())
+        self.facts(id).map(|facts| facts.label).filter(|label| !label.is_empty()).unwrap_or_else(|| id.to_string())
     }
 
     /// Takes one reading of each receiver, sender and module.
     ///
-    /// Why: the sampler thread gives this reading to Gen::apply each second.
+    /// Why: the sampler thread gives this reading to Generator::apply each second.
     pub(crate) fn gather(&mut self, now: f64) -> Vec<Entry> {
         let host = wbs_sdp::host_name();
-        let mx = services::mxl();
-        if now - self.info_at > INFO_EVERY_S {
-            self.info.clear();
-            self.info_at = now;
+        let media_exchange = services::mxl();
+        if now - self.facts_at > FACTS_EVERY_SECONDS {
+            self.facts.clear();
+            self.facts_at = now;
         }
         let router = services::router().status();
         let outputs: Vec<Value> = router["outputs"].as_array().cloned().unwrap_or_default();
-        let mut ids = mx.flow_ids();
+        let mut ids = media_exchange.flow_ids();
         ids.sort();
         ids.dedup();
         let mut flows: Vec<String> = ids.clone();
-        for o in &outputs {
-            for f in std::iter::once(&o["flow"]).chain(o["inputs"].as_array().into_iter().flatten()) {
-                if let Some(f) = f.as_str().filter(|f| !f.is_empty()) {
-                    if !flows.iter().any(|x| x == f) {
-                        flows.push(f.to_string());
+        for output in &outputs {
+            for flow_value in std::iter::once(&output["flow"]).chain(output["inputs"].as_array().into_iter().flatten()) {
+                if let Some(flow) = flow_value.as_str().filter(|flow| !flow.is_empty()) {
+                    if !flows.iter().any(|known| known == flow) {
+                        flows.push(flow.to_string());
                     }
                 }
             }
         }
-        // The modules' devices. Some are slow to list, so list them only each MODULES_EVERY_S.
-        if self.modules.is_empty() || now - self.modules_at > MODULES_EVERY_S {
+        // The modules' devices. Some are slow to list, so list them only each MODULES_EVERY_SECONDS.
+        if self.modules.is_empty() || now - self.modules_at > MODULES_EVERY_SECONDS {
             self.modules_at = now;
             self.modules = wbs_plugin::plugins()
                 .into_iter()
-                .filter(|p| !p.name().contains(['/', '.', ' ']) && p.name() != "params")
-                .map(|p| (p.name().to_string(), if p.name() == "bcp008" { Vec::new() } else { p.devices() }))
+                .filter(|plugin| !plugin.name().contains(['/', '.', ' ']) && plugin.name() != "params")
+                .map(|plugin| (plugin.name().to_string(), if plugin.name() == "bcp008" { Vec::new() } else { plugin.devices() }))
                 .collect();
         }
-        for (_, devs) in &self.modules {
-            for d in devs.iter().filter(|d| d.on) {
-                for f in d.writes.iter().chain(d.reads.iter()) {
-                    if !flows.contains(f) && ids.binary_search(f).is_ok() {
-                        flows.push(f.clone());
+        for (_, devices) in &self.modules {
+            for device in devices.iter().filter(|device| device.on) {
+                for flow in device.writes.iter().chain(device.reads.iter()) {
+                    if !flows.contains(flow) && ids.binary_search(flow).is_ok() {
+                        flows.push(flow.clone());
                     }
                 }
             }
@@ -184,26 +188,29 @@ impl Sampler {
         self.heads(&flows, now);
         // The flows that something reads: routed to a destination, or read by a device that is on. A generator that
         // nobody reads sleeps. That is idle, not unhealthy.
-        let mut read: std::collections::HashSet<String> = outputs.iter().flat_map(|o| o["inputs"].as_array().into_iter().flatten())
-            .filter_map(|v| v.as_str().map(String::from)).collect();
-        for (_, devs) in &self.modules {
-            for d in devs.iter().filter(|d| d.on) {
-                read.extend(d.reads.iter().cloned());
+        let mut read: std::collections::HashSet<String> = outputs
+            .iter()
+            .flat_map(|output| output["inputs"].as_array().into_iter().flatten())
+            .filter_map(|input| input.as_str().map(String::from))
+            .collect();
+        for (_, devices) in &self.modules {
+            for device in devices.iter().filter(|device| device.on) {
+                read.extend(device.reads.iter().cloned());
             }
         }
-        self.seen.retain(|k, _| flows.contains(k));
+        self.seen.retain(|flow, _| flows.contains(flow));
         let link = link();
         let sync = Reading::new(INACTIVE, None);
-        let mut out: Vec<Entry> = Vec::new();
+        let mut entries: Vec<Entry> = Vec::new();
 
         // Receivers: the router's destinations.
-        for o in &outputs {
-            let Some(flow) = o["flow"].as_str().filter(|f| !f.is_empty()) else { continue };
-            let inputs: Vec<String> = o["inputs"].as_array().into_iter().flatten().filter_map(|v| v.as_str().map(String::from)).collect();
-            let rate = self.info(flow).map(|i| i.rate).unwrap_or(0);
-            let names: Vec<String> = inputs.iter().map(|i| self.label(i)).collect();
-            let down: Vec<String> = inputs.iter().zip(&names).filter(|(i, _)| !self.running(i)).map(|(_, n)| n.clone()).collect();
-            let conn = if inputs.is_empty() {
+        for output in &outputs {
+            let Some(flow) = output["flow"].as_str().filter(|flow| !flow.is_empty()) else { continue };
+            let inputs: Vec<String> = output["inputs"].as_array().into_iter().flatten().filter_map(|input| input.as_str().map(String::from)).collect();
+            let rate = self.facts(flow).map(|facts| facts.rate).unwrap_or(0);
+            let names: Vec<String> = inputs.iter().map(|input| self.label(input)).collect();
+            let down: Vec<String> = inputs.iter().zip(&names).filter(|(input, _)| !self.running(input)).map(|(_, name)| name.clone()).collect();
+            let connection = if inputs.is_empty() {
                 Reading::new(INACTIVE, None)
             } else if down.is_empty() {
                 Reading::ok()
@@ -213,55 +220,55 @@ impl Sampler {
                 Reading::new(UNHEALTHY, Some(format!("no packets: {}", down.join(", "))))
             };
             let mut stream = Reading::ok();
-            for (i, n) in inputs.iter().zip(&names) {
-                match self.info(i) {
+            for (input, name) in inputs.iter().zip(&names) {
+                match self.facts(input) {
                     None => {
-                        stream = Reading::new(UNHEALTHY, Some(format!("cannot decode: no flow {i}")));
+                        stream = Reading::new(UNHEALTHY, Some(format!("cannot decode: no flow {input}")));
                         break;
                     }
-                    Some(f) if rate != 0 && f.rate != 0 && rate != f.rate => {
-                        stream = Reading::new(PARTIAL, Some(format!("{n} at {} Hz into {rate} Hz", f.rate)));
+                    Some(facts) if rate != 0 && facts.rate != 0 && rate != facts.rate => {
+                        stream = Reading::new(PARTIAL, Some(format!("{name} at {} Hz into {rate} Hz", facts.rate)));
                     }
                     _ => {}
                 }
             }
-            let lname = o["label"].as_str().filter(|l| !l.is_empty()).map(String::from).unwrap_or_else(|| self.label(flow));
-            let lost = inputs.iter().zip(&names).map(|(i, n)| (n.clone(), self.seen.get(i).map(|s| s.stops).unwrap_or(0))).collect();
+            let label = output["label"].as_str().filter(|label| !label.is_empty()).map(String::from).unwrap_or_else(|| self.label(flow));
+            let lost = inputs.iter().zip(&names).map(|(input, name)| (name.clone(), self.seen.get(input).map(|seen| seen.stops).unwrap_or(0))).collect();
             let sub = if inputs.is_empty() { "nothing routed".to_string() } else { names.join(" + ") };
-            out.push((
-                format!("rx:{flow}"), "receivers", format!("rx-{}", role(flow)), lname, sub,
+            entries.push((
+                format!("rx:{flow}"), "receivers", format!("rx-{}", role(flow)), label, sub,
                 Some(("receiver", uuid(&format!("wbs-console-receiver:{host}:{flow}")))), Class::Receiver,
-                Raw { active: !inputs.is_empty(), domains: [link.clone(), conn, sync.clone(), stream], sync_source: Some("internal".into()), lost, late: Vec::new() },
+                Raw { active: !inputs.is_empty(), domains: [link.clone(), connection, sync.clone(), stream], sync_source: Some("internal".into()), lost, late: Vec::new() },
             ));
         }
 
         // Senders: each flow.
-        for f in &ids {
-            let s = self.seen.get(f).cloned().unwrap_or_default();
-            let wanted = read.contains(f);
-            let active = s.ever && (!s.stopped || wanted);
+        for flow in &ids {
+            let seen = self.seen.get(flow).cloned().unwrap_or_default();
+            let wanted = read.contains(flow);
+            let active = seen.ever && (!seen.stopped || wanted);
             let essence = if !active {
                 Reading::new(INACTIVE, None)
-            } else if s.stopped {
-                Reading::new(UNHEALTHY, Some(format!("not written since {}, and it is read", clock(s.moved))))
+            } else if seen.stopped {
+                Reading::new(UNHEALTHY, Some(format!("not written since {}, and it is read", clock(seen.moved))))
             } else {
                 Reading::ok()
             };
-            let info = self.info(f);
-            let sub = info.as_ref().map(|i| format!("{} ch · {} Hz", i.channels, i.rate)).unwrap_or_default();
-            out.push((
-                format!("tx:{f}"), "senders", format!("tx-{}", role(f)), self.label(f), sub,
-                Some(("sender", uuid(&format!("wbs-console-sender:{host}:{f}")))), Class::Sender,
+            let facts = self.facts(flow);
+            let sub = facts.as_ref().map(|facts| format!("{} ch · {} Hz", facts.channels, facts.rate)).unwrap_or_default();
+            entries.push((
+                format!("tx:{flow}"), "senders", format!("tx-{}", role(flow)), self.label(flow), sub,
+                Some(("sender", uuid(&format!("wbs-console-sender:{host}:{flow}")))), Class::Sender,
                 Raw { active, domains: [link.clone(), Reading::ok(), sync.clone(), essence], sync_source: Some("internal".into()),
-                      lost: vec![("stops".into(), s.stops)], late: Vec::new() },
+                      lost: vec![("stops".into(), seen.stops)], late: Vec::new() },
             ));
         }
 
         // The dead transmitters (dead.rs): red, until the flow is written again or RESET.
-        for (id, d) in crate::dead::watch().dead.iter().filter(|(id, _)| !ids.contains(id)) {
-            let gone = Reading::new(UNHEALTHY, Some(format!("DEAD: writer gone since {}, flow cleared", clock(d.at))));
-            out.push((
-                format!("tx:{id}"), "senders", format!("tx-{}", role(id)), d.label.clone(), "dead".into(),
+        for (id, dead) in crate::dead::watch().dead.iter().filter(|(id, _)| !ids.contains(id)) {
+            let gone = Reading::new(UNHEALTHY, Some(format!("DEAD: writer gone since {}, flow cleared", clock(dead.at))));
+            entries.push((
+                format!("tx:{id}"), "senders", format!("tx-{}", role(id)), dead.label.clone(), "dead".into(),
                 Some(("sender", uuid(&format!("wbs-console-sender:{host}:{id}")))), Class::Sender,
                 Raw { active: true, domains: [link.clone(), Reading::ok(), sync.clone(), gone], sync_source: Some("internal".into()), ..Default::default() },
             ));
@@ -269,29 +276,36 @@ impl Sampler {
 
         // Modules.
         let modules = std::mem::take(&mut self.modules);
-        for (name, devs) in &modules {
-            let on: Vec<&wbs_plugin::Device> = devs.iter().filter(|d| d.on).collect();
-            let writes: Vec<String> = on.iter().flat_map(|d| d.writes.iter()).filter(|f| self.seen.contains_key(*f)).cloned().collect();
-            let reads: Vec<String> = on.iter().flat_map(|d| d.reads.iter()).filter(|f| self.seen.contains_key(*f)).cloned().collect();
-            let wdown: Vec<String> = writes.iter().filter(|f| !self.running(f) && read.contains(*f)).cloned().collect::<Vec<_>>().iter().map(|f| self.label(f)).collect();
-            let rdown: Vec<String> = reads.iter().filter(|f| !self.running(f)).cloned().collect::<Vec<_>>().iter().map(|f| self.label(f)).collect();
-            let few = |v: &[String]| if v.len() > 3 { format!("{} and {} more", v[..3].join(", "), v.len() - 3) } else { v.join(", ") };
-            let r = if !writes.is_empty() && wdown.len() == writes.len() {
-                Reading::new(UNHEALTHY, Some(format!("not writing: {}", few(&wdown))))
-            } else if !wdown.is_empty() {
-                Reading::new(PARTIAL, Some(format!("not writing: {}", few(&wdown))))
-            } else if !rdown.is_empty() {
-                Reading::new(PARTIAL, Some(format!("input stopped: {}", few(&rdown))))
+        for (name, devices) in &modules {
+            let on: Vec<&wbs_plugin::Device> = devices.iter().filter(|device| device.on).collect();
+            let writes: Vec<String> = on.iter().flat_map(|device| device.writes.iter()).filter(|flow| self.seen.contains_key(*flow)).cloned().collect();
+            let reads: Vec<String> = on.iter().flat_map(|device| device.reads.iter()).filter(|flow| self.seen.contains_key(*flow)).cloned().collect();
+            let writes_down: Vec<String> = writes
+                .iter()
+                .filter(|flow| !self.running(flow) && read.contains(*flow))
+                .cloned()
+                .collect::<Vec<_>>()
+                .iter()
+                .map(|flow| self.label(flow))
+                .collect();
+            let reads_down: Vec<String> = reads.iter().filter(|flow| !self.running(flow)).cloned().collect::<Vec<_>>().iter().map(|flow| self.label(flow)).collect();
+            let few = |labels: &[String]| if labels.len() > 3 { format!("{} and {} more", labels[..3].join(", "), labels.len() - 3) } else { labels.join(", ") };
+            let reading = if !writes.is_empty() && writes_down.len() == writes.len() {
+                Reading::new(UNHEALTHY, Some(format!("not writing: {}", few(&writes_down))))
+            } else if !writes_down.is_empty() {
+                Reading::new(PARTIAL, Some(format!("not writing: {}", few(&writes_down))))
+            } else if !reads_down.is_empty() {
+                Reading::new(PARTIAL, Some(format!("input stopped: {}", few(&reads_down))))
             } else {
                 Reading::ok()
             };
-            out.push((
-                format!("mod:{name}"), "modules", role(name), name.to_uppercase(), format!("{}/{} on", on.len(), devs.len()),
+            entries.push((
+                format!("mod:{name}"), "modules", role(name), name.to_uppercase(), format!("{}/{} on", on.len(), devices.len()),
                 Some(("device", uuid(&format!("wbs-is12-device:{host}:{name}")))), Class::Status,
-                Raw { active: !on.is_empty(), domains: [Reading::ok(), r, sync.clone(), Reading::ok()], ..Default::default() },
+                Raw { active: !on.is_empty(), domains: [Reading::ok(), reading, sync.clone(), Reading::ok()], ..Default::default() },
             ));
         }
         self.modules = modules;
-        out
+        entries
     }
 }

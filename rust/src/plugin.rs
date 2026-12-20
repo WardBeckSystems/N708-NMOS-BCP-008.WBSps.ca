@@ -1,5 +1,5 @@
 // Copyright (c) 2016 Tony Kuzub, contributor and maintainer (i@like.audio). Licensed under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0). Ward-Beck Systems is a trademark (Ward-Beck.com - Ward-Beck.ca).
-//! The plugin that connects NMOS BCP-008 to the Tap host: the routes /api/bcp008…, the devices and the start.
+//! The plugin that connects NMOS (Networked Media Open Specifications) BCP-008 to the Tap host: the routes /api/bcp008…, the devices and the start.
 //!
 //! Why a separate file: the host contract (wbs_plugin::Plugin) is one job. Used by lib.rs (plug() is re-exported) and
 //! by the Tap host, which calls plug().
@@ -25,13 +25,13 @@ impl Plugin for Bcp008 {
         match path {
             "/api/bcp008" => Some(Ok(json_reply(&crate::status()))),
             "/api/bcp008/dead" => Some(Ok(json_reply(&crate::dead::list()))),
-            "/api/bcp008/monitors" => Some(Ok(json_reply(&serde_json::json!(crate::gen::monitors())))),
-            "/api/bcp008/monitor" => Some(Ok(json_reply(&crate::gen::monitor(&qs_first(query, "key").unwrap_or_default())))),
+            "/api/bcp008/monitors" => Some(Ok(json_reply(&serde_json::json!(crate::generator::monitors())))),
+            "/api/bcp008/monitor" => Some(Ok(json_reply(&crate::generator::monitor(&qs_first(query, "key").unwrap_or_default())))),
             _ => None,
         }
     }
     fn post(&self, path: &str, body: &str) -> Option<RouteResult> {
-        (path == "/api/bcp008").then(|| loads_obj(body).and_then(|d| crate::control(&d)).map(|v| json_reply(&v)))
+        (path == "/api/bcp008").then(|| loads_obj(body).and_then(|body| crate::control(&body)).map(|reply| json_reply(&reply)))
     }
     /// Tells the host not to log the pages' rack reports. Why: each page sends one each few seconds.
     fn quiet_post(&self, path: &str, body: &str) -> bool {

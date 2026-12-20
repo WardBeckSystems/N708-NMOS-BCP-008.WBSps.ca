@@ -3,12 +3,12 @@
 use wbs_bcp008::status::{Class, Machine, Raw, Reading, HEALTHY, UNHEALTHY};
 
 fn main() {
-    let mut m = Machine::new(Class::Receiver, 3, true); // statusReportingDelay 3 s, counters reset on activation
+    let mut machine = Machine::new(Class::Receiver, 3, true); // statusReportingDelay 3 seconds, counters reset on activation
     let mut raw = Raw { active: true, domains: std::array::from_fn(|_| Reading::ok()), ..Default::default() };
-    m.step(&raw, 0.0);
-    assert_eq!(m.props()["3p1"], HEALTHY); // 3p1: overallStatus
+    machine.step(&raw, 0.0);
+    assert_eq!(machine.properties()["3p1"], HEALTHY); // 3p1: overallStatus
     raw.domains[3] = Reading::new(UNHEALTHY, "no stream".to_string());
-    m.step(&raw, 10.0); // after the delay a worse status shows at once
-    assert_eq!(m.props()["3p1"], UNHEALTHY);
-    println!("{}", m.lights());
+    machine.step(&raw, 10.0); // after the delay a worse status shows at once
+    assert_eq!(machine.properties()["3p1"], UNHEALTHY);
+    println!("{}", machine.lights());
 }

@@ -12,7 +12,7 @@
 //! - overallStatus is the least healthy domain (link AllUp/SomeDown/AllDown as Healthy/PartiallyHealthy/Unhealthy;
 //!   Inactive and NotUsed do not count). Its message gives the cause, and "Previously: …" after the recovery.
 //!
-//! Why a separate file: the rules are one job, with no I/O, so that the tests can step them in time. Used by gen.rs
+//! Why a separate file: the rules are one job, with no input or output, so that the tests can step them in time. Used by generator.rs
 //! and sample.rs (the readings) and lib.rs (Set, the methods, the forces).
 
 use serde_json::{json, Map, Value};
@@ -41,7 +41,7 @@ pub enum Class {
 }
 
 impl Class {
-    /// Gives the class id as JSON. Why: IS-12 and the face show the class id.
+    /// Gives the class id as JSON (JavaScript Object Notation). Why: IS-12 and the face show the class id.
     pub fn id(self) -> Value {
         match self {
             Class::Receiver => json!([1, 2, 2, 1]),
@@ -126,7 +126,7 @@ pub struct Machine {
     active: bool,
     activated: f64,
     overall: Domain,
-    doms: [Domain; 4],
+    domains: [Domain; 4],
     sync_source: Option<String>,
     lost: Vec<(String, u64)>,
     late: Vec<(String, u64)>,
@@ -135,21 +135,21 @@ pub struct Machine {
 }
 
 /// Tells if a status is neutral (Inactive or NotUsed) on its ladder. Why: a neutral status is not a fault.
-fn neutral(s: u8, l: Ladder) -> bool {
-    l != Ladder::Link && s == INACTIVE
+fn neutral(status: u8, ladder: Ladder) -> bool {
+    ladder != Ladder::Link && status == INACTIVE
 }
 
 /// Gives the message with "Previously: " in front, once. Why: BCP-008 keeps the cause after a recovery.
-fn previously(m: &Option<String>) -> Option<String> {
-    m.as_ref().map(|m| if m.starts_with("Previously: ") { m.clone() } else { format!("Previously: {m}") })
+fn previously(message: &Option<String>) -> Option<String> {
+    message.as_ref().map(|text| if text.starts_with("Previously: ") { text.clone() } else { format!("Previously: {text}") })
 }
 
 impl Machine {
     /// Gives a new, inactive monitor state. Why: the generator makes one for each new monitor.
     pub fn new(class: Class, delay: u32, auto_reset: bool) -> Machine {
-        let mut doms: [Domain; 4] = Default::default();
-        doms[0].status = HEALTHY;
-        Machine { class, delay, auto_reset, active: false, activated: 0.0, overall: Domain::default(), doms, sync_source: None, lost: Vec::new(), late: Vec::new(), base: Vec::new() }
+        let mut domains: [Domain; 4] = Default::default();
+        domains[0].status = HEALTHY;
+        Machine { class, delay, auto_reset, active: false, activated: 0.0, overall: Domain::default(), domains, sync_source: None, lost: Vec::new(), late: Vec::new(), base: Vec::new() }
     }
 
     /// Tells if the monitor is active. Why: the face and IS-12 show it.
@@ -163,57 +163,57 @@ impl Machine {
     pub fn reset(&mut self) {
         self.overall.message = None;
         self.overall.counter = 0;
-        for d in &mut self.doms {
-            d.message = None;
-            d.counter = 0;
+        for domain in &mut self.domains {
+            domain.message = None;
+            domain.counter = 0;
         }
-        self.base = self.lost.iter().chain(self.late.iter()).map(|(n, v)| (n.clone(), *v)).collect();
+        self.base = self.lost.iter().chain(self.late.iter()).map(|(name, value)| (name.clone(), *value)).collect();
     }
 
-    /// Moves one domain toward `r` by the rules: worse at once, better after the delay, Healthy just after activation.
+    /// Moves one domain toward `reading` by the rules: worse at once, better after the delay, Healthy just after activation.
     ///
     /// Why: each domain and the overall status of a Status monitor follow the same rules.
-    fn step_domain(d: &mut Domain, r: &Reading, l: Ladder, now: f64, delay: f64, grace: bool) {
-        let (cur, want) = (d.status, r.status);
-        let apply = |d: &mut Domain, s: u8| {
-            let worse = s > d.status;
-            if worse && !neutral(d.status, l) && !neutral(s, l) {
-                d.counter += 1;
+    fn step_domain(domain: &mut Domain, reading: &Reading, ladder: Ladder, now: f64, delay: f64, grace: bool) {
+        let (current, want) = (domain.status, reading.status);
+        let apply = |domain: &mut Domain, status: u8| {
+            let worse = status > domain.status;
+            if worse && !neutral(domain.status, ladder) && !neutral(status, ladder) {
+                domain.counter += 1;
             }
-            if s == HEALTHY || neutral(s, l) {
-                d.message = previously(&d.message);
-            } else if r.message.is_some() {
-                d.message = r.message.clone();
+            if status == HEALTHY || neutral(status, ladder) {
+                domain.message = previously(&domain.message);
+            } else if reading.message.is_some() {
+                domain.message = reading.message.clone();
             }
-            d.status = s;
-            d.pending = None;
+            domain.status = status;
+            domain.pending = None;
         };
-        if want == cur {
-            d.pending = None;
-            if want > HEALTHY && r.message.is_some() && !neutral(want, l) {
-                d.message = r.message.clone();
+        if want == current {
+            domain.pending = None;
+            if want > HEALTHY && reading.message.is_some() && !neutral(want, ladder) {
+                domain.message = reading.message.clone();
             }
             return;
         }
         // Just activated: a status that can be Inactive shows Healthy. A worse status waits.
-        if grace && l == Ladder::Activity && want > HEALTHY {
-            if cur != HEALTHY {
-                apply(d, HEALTHY);
+        if grace && ladder == Ladder::Activity && want > HEALTHY {
+            if current != HEALTHY {
+                apply(domain, HEALTHY);
             }
             return;
         }
-        let worse = neutral(cur, l) && !neutral(want, l) || want > cur && !neutral(want, l);
+        let worse = neutral(current, ladder) && !neutral(want, ladder) || want > current && !neutral(want, ladder);
         if worse || delay <= 0.0 {
-            apply(d, want);
+            apply(domain, want);
             return;
         }
-        match d.pending {
-            Some((p, since)) if p == want => {
+        match domain.pending {
+            Some((pending_status, since)) if pending_status == want => {
                 if now - since >= delay {
-                    apply(d, want);
+                    apply(domain, want);
                 }
             }
-            _ => d.pending = Some((want, now)),
+            _ => domain.pending = Some((want, now)),
         }
     }
 
@@ -231,10 +231,10 @@ impl Machine {
                 self.late = raw.late.clone();
                 self.reset();
             }
-            for (d, l) in self.doms.iter_mut().zip(LADDERS) {
-                if l == Ladder::Activity {
-                    d.status = HEALTHY;
-                    d.pending = None;
+            for (domain, ladder) in self.domains.iter_mut().zip(LADDERS) {
+                if ladder == Ladder::Activity {
+                    domain.status = HEALTHY;
+                    domain.pending = None;
                 }
             }
             self.overall.status = HEALTHY;
@@ -242,10 +242,10 @@ impl Machine {
         } else if !raw.active && self.active {
             // Deactivation: at once, with no delay.
             self.active = false;
-            for (d, l) in self.doms.iter_mut().zip(LADDERS) {
-                if l == Ladder::Activity {
-                    d.status = INACTIVE;
-                    d.pending = None;
+            for (domain, ladder) in self.domains.iter_mut().zip(LADDERS) {
+                if ladder == Ladder::Activity {
+                    domain.status = INACTIVE;
+                    domain.pending = None;
                 }
             }
             self.overall.status = INACTIVE;
@@ -261,44 +261,44 @@ impl Machine {
             }
             return;
         }
-        for (i, l) in LADDERS.iter().enumerate() {
+        for (domain_index, ladder) in LADDERS.iter().enumerate() {
             // Link and sync are read when active and when not active. The others only while active.
-            if *l == Ladder::Activity && !self.active {
+            if *ladder == Ladder::Activity && !self.active {
                 continue;
             }
-            Self::step_domain(&mut self.doms[i], &raw.domains[i], *l, now, delay, grace);
+            Self::step_domain(&mut self.domains[domain_index], &raw.domains[domain_index], *ladder, now, delay, grace);
         }
         if !self.active {
             return;
         }
         // Overall: the least healthy domain.
-        let worst = self.doms.iter().zip(LADDERS).filter(|(d, l)| !neutral(d.status, *l)).map(|(d, _)| d.status).max().unwrap_or(HEALTHY);
+        let worst = self.domains.iter().zip(LADDERS).filter(|(domain, ladder)| !neutral(domain.status, *ladder)).map(|(domain, _)| domain.status).max().unwrap_or(HEALTHY);
         let why: Vec<String> = self
-            .doms
+            .domains
             .iter()
             .zip(self.class.domains())
-            .filter(|(d, _)| d.status == worst && worst > HEALTHY)
-            .map(|(d, n)| format!("{n}: {}", d.message.clone().unwrap_or_else(|| "unhealthy".into())))
+            .filter(|(domain, _)| domain.status == worst && worst > HEALTHY)
+            .map(|(domain, name)| format!("{name}: {}", domain.message.clone().unwrap_or_else(|| "unhealthy".into())))
             .collect();
-        let o = &mut self.overall;
-        if worst > o.status && o.status != INACTIVE {
-            o.counter += 1;
+        let overall = &mut self.overall;
+        if worst > overall.status && overall.status != INACTIVE {
+            overall.counter += 1;
         }
         if worst > HEALTHY {
-            o.message = Some(why.join("; "));
-        } else if o.status > HEALTHY {
-            o.message = previously(&o.message);
+            overall.message = Some(why.join("; "));
+        } else if overall.status > HEALTHY {
+            overall.message = previously(&overall.message);
         }
-        o.status = worst;
+        overall.status = worst;
     }
 
     /// Gives the counters as NcCounter JSON, less the values at the last reset. Why: the counter methods give them.
     fn counters(&self, list: &[(String, u64)]) -> Value {
         json!(list
             .iter()
-            .map(|(n, v)| {
-                let b = self.base.iter().find(|(bn, _)| bn == n).map(|(_, b)| *b).unwrap_or(0);
-                json!({"name": n, "value": v.saturating_sub(b), "description": null})
+            .map(|(name, value)| {
+                let base_value = self.base.iter().find(|(base_name, _)| base_name == name).map(|(_, base_value)| *base_value).unwrap_or(0);
+                json!({"name": name, "value": value.saturating_sub(base_value), "description": null})
             })
             .collect::<Vec<_>>())
     }
@@ -315,23 +315,23 @@ impl Machine {
     }
 
     /// Gives the properties by id ("3p1" …), as IS-12 serves them. Why: IS-12 Get and the monitor rows read them.
-    pub fn props(&self) -> Map<String, Value> {
-        let mut m = Map::new();
-        m.insert("3p1".into(), json!(self.overall.status));
-        m.insert("3p2".into(), json!(self.overall.message));
-        m.insert("3p3".into(), json!(self.delay));
+    pub fn properties(&self) -> Map<String, Value> {
+        let mut properties = Map::new();
+        properties.insert("3p1".into(), json!(self.overall.status));
+        properties.insert("3p2".into(), json!(self.overall.message));
+        properties.insert("3p3".into(), json!(self.delay));
         if self.class == Class::Status {
-            return m;
+            return properties;
         }
-        for (i, d) in self.doms.iter().enumerate() {
-            let base = [1, 4, 7, 11][i];
-            m.insert(format!("4p{base}"), json!(d.status));
-            m.insert(format!("4p{}", base + 1), json!(d.message));
-            m.insert(format!("4p{}", base + 2), json!(d.counter));
+        for (domain_index, domain) in self.domains.iter().enumerate() {
+            let base = [1, 4, 7, 11][domain_index];
+            properties.insert(format!("4p{base}"), json!(domain.status));
+            properties.insert(format!("4p{}", base + 1), json!(domain.message));
+            properties.insert(format!("4p{}", base + 2), json!(domain.counter));
         }
-        m.insert("4p10".into(), json!(self.sync_source));
-        m.insert("4p14".into(), json!(self.auto_reset));
-        m
+        properties.insert("4p10".into(), json!(self.sync_source));
+        properties.insert("4p14".into(), json!(self.auto_reset));
+        properties
     }
 
     /// Gives the traffic lights by name: {overall, link, connection|transmission, sync, stream|essence}, each
@@ -339,15 +339,15 @@ impl Machine {
     ///
     /// Why: the face reads names, not property ids.
     pub fn lights(&self) -> Value {
-        let mut m = Map::new();
-        m.insert("overall".into(), json!({"status": self.overall.status, "message": self.overall.message, "counter": self.overall.counter}));
+        let mut lights = Map::new();
+        lights.insert("overall".into(), json!({"status": self.overall.status, "message": self.overall.message, "counter": self.overall.counter}));
         if self.class != Class::Status {
-            for (d, n) in self.doms.iter().zip(self.class.domains()) {
-                m.insert(n.into(), json!({"status": d.status, "message": d.message, "counter": d.counter, "waiting": d.pending.map(|p| p.0)}));
+            for (domain, name) in self.domains.iter().zip(self.class.domains()) {
+                lights.insert(name.into(), json!({"status": domain.status, "message": domain.message, "counter": domain.counter, "waiting": domain.pending.map(|pending| pending.0)}));
             }
-            m.insert("syncSource".into(), json!(self.sync_source));
+            lights.insert("syncSource".into(), json!(self.sync_source));
         }
-        Value::Object(m)
+        Value::Object(lights)
     }
 }
 
@@ -355,74 +355,74 @@ impl Machine {
 mod tests {
     use super::*;
 
-    fn raw(active: bool, conn: u8) -> Raw {
-        Raw { active, domains: [Reading::new(1, None), Reading::new(conn, Some("lost: A".into())), Reading::new(0, None), Reading::ok()], ..Default::default() }
+    fn raw(active: bool, connection: u8) -> Raw {
+        Raw { active, domains: [Reading::new(1, None), Reading::new(connection, Some("lost: A".into())), Reading::new(0, None), Reading::ok()], ..Default::default() }
     }
 
     #[test]
     fn activation_grace_then_worse_at_once_better_after_the_delay() {
-        let mut m = Machine::new(Class::Receiver, 3, true);
-        m.step(&raw(false, 1), 0.0);
-        assert_eq!(m.props()["3p1"], 0);
+        let mut machine = Machine::new(Class::Receiver, 3, true);
+        machine.step(&raw(false, 1), 0.0);
+        assert_eq!(machine.properties()["3p1"], 0);
         // Activated Unhealthy: Healthy for the delay.
-        m.step(&raw(true, 3), 10.0);
-        assert_eq!(m.props()["4p4"], 1);
-        m.step(&raw(true, 3), 12.9);
-        assert_eq!(m.props()["4p4"], 1);
+        machine.step(&raw(true, 3), 10.0);
+        assert_eq!(machine.properties()["4p4"], 1);
+        machine.step(&raw(true, 3), 12.9);
+        assert_eq!(machine.properties()["4p4"], 1);
         // After the delay: worse at once.
-        m.step(&raw(true, 3), 13.1);
-        assert_eq!((m.props()["4p4"].clone(), m.props()["3p1"].clone()), (json!(3), json!(3)));
-        assert_eq!(m.props()["4p6"], 1);
-        assert_eq!(m.props()["3p2"], "connection: lost: A");
-        // Better: held for 3 s.
-        m.step(&raw(true, 1), 20.0);
-        assert_eq!(m.props()["4p4"], 3);
-        m.step(&raw(true, 1), 23.0);
-        assert_eq!(m.props()["4p4"], 1);
-        assert_eq!(m.props()["4p5"], "Previously: lost: A");
-        assert_eq!(m.props()["3p1"], 1);
-        assert_eq!(m.props()["3p2"], "Previously: connection: lost: A");
+        machine.step(&raw(true, 3), 13.1);
+        assert_eq!((machine.properties()["4p4"].clone(), machine.properties()["3p1"].clone()), (json!(3), json!(3)));
+        assert_eq!(machine.properties()["4p6"], 1);
+        assert_eq!(machine.properties()["3p2"], "connection: lost: A");
+        // Better: held for 3 status_machine.
+        machine.step(&raw(true, 1), 20.0);
+        assert_eq!(machine.properties()["4p4"], 3);
+        machine.step(&raw(true, 1), 23.0);
+        assert_eq!(machine.properties()["4p4"], 1);
+        assert_eq!(machine.properties()["4p5"], "Previously: lost: A");
+        assert_eq!(machine.properties()["3p1"], 1);
+        assert_eq!(machine.properties()["3p2"], "Previously: connection: lost: A");
         // Deactivation: Inactive at once. The counter does not change.
-        m.step(&raw(false, 3), 24.0);
-        assert_eq!((m.props()["3p1"].clone(), m.props()["4p4"].clone(), m.props()["4p6"].clone()), (json!(0), json!(0), json!(1)));
+        machine.step(&raw(false, 3), 24.0);
+        assert_eq!((machine.properties()["3p1"].clone(), machine.properties()["4p4"].clone(), machine.properties()["4p6"].clone()), (json!(0), json!(0), json!(1)));
         // Activation again: autoReset clears the counters and the messages.
-        m.step(&raw(true, 1), 30.0);
-        assert_eq!((m.props()["4p6"].clone(), m.props()["4p5"].clone()), (json!(0), Value::Null));
+        machine.step(&raw(true, 1), 30.0);
+        assert_eq!((machine.properties()["4p6"].clone(), machine.properties()["4p5"].clone()), (json!(0), Value::Null));
     }
 
     #[test]
     fn delay_zero_and_link_and_status_class() {
-        let mut m = Machine::new(Class::Sender, 0, false);
-        let mut r = raw(true, 1);
-        m.step(&r, 0.0);
-        r.domains[0] = Reading::new(3, Some("eth0 down".into()));
-        m.step(&r, 1.0);
-        assert_eq!((m.props()["4p1"].clone(), m.props()["3p1"].clone()), (json!(3), json!(3)));
-        r.domains[0] = Reading::new(1, None);
-        m.step(&r, 1.5);
-        assert_eq!(m.props()["4p1"], 1);
-        assert_eq!(m.props()["4p14"], false);
-        let mut s = Machine::new(Class::Status, 3, true);
-        let mut r = Raw { active: true, ..Default::default() };
-        r.domains[1] = Reading::new(2, Some("2 alarms".into()));
-        s.step(&r, 0.0);
-        assert_eq!(s.props()["3p1"], 1);
-        s.step(&r, 3.5);
-        assert_eq!(s.props()["3p1"], 2);
-        assert!(s.props().get("4p1").is_none());
+        let mut machine = Machine::new(Class::Sender, 0, false);
+        let mut raw_reading = raw(true, 1);
+        machine.step(&raw_reading, 0.0);
+        raw_reading.domains[0] = Reading::new(3, Some("eth0 down".into()));
+        machine.step(&raw_reading, 1.0);
+        assert_eq!((machine.properties()["4p1"].clone(), machine.properties()["3p1"].clone()), (json!(3), json!(3)));
+        raw_reading.domains[0] = Reading::new(1, None);
+        machine.step(&raw_reading, 1.5);
+        assert_eq!(machine.properties()["4p1"], 1);
+        assert_eq!(machine.properties()["4p14"], false);
+        let mut status_machine = Machine::new(Class::Status, 3, true);
+        let mut raw_reading = Raw { active: true, ..Default::default() };
+        raw_reading.domains[1] = Reading::new(2, Some("2 alarms".into()));
+        status_machine.step(&raw_reading, 0.0);
+        assert_eq!(status_machine.properties()["3p1"], 1);
+        status_machine.step(&raw_reading, 3.5);
+        assert_eq!(status_machine.properties()["3p1"], 2);
+        assert!(status_machine.properties().get("4p1").is_none());
     }
 
     #[test]
     fn counters_reset() {
-        let mut m = Machine::new(Class::Receiver, 3, true);
-        let mut r = raw(true, 1);
-        r.lost = vec![("A".into(), 5)];
-        m.step(&r, 0.0);
-        assert_eq!(m.lost_counters()[0]["value"], 0);
-        r.lost = vec![("A".into(), 7)];
-        m.step(&r, 1.0);
-        assert_eq!(m.lost_counters()[0]["value"], 2);
-        m.reset();
-        assert_eq!(m.lost_counters()[0]["value"], 0);
+        let mut machine = Machine::new(Class::Receiver, 3, true);
+        let mut raw_reading = raw(true, 1);
+        raw_reading.lost = vec![("A".into(), 5)];
+        machine.step(&raw_reading, 0.0);
+        assert_eq!(machine.lost_counters()[0]["value"], 0);
+        raw_reading.lost = vec![("A".into(), 7)];
+        machine.step(&raw_reading, 1.0);
+        assert_eq!(machine.lost_counters()[0]["value"], 2);
+        machine.reset();
+        assert_eq!(machine.lost_counters()[0]["value"], 0);
     }
 }

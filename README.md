@@ -359,7 +359,7 @@ console receivers and senders are read-only on IS-05 (Discovery's node). Thus th
 | File | Job |
 |---|---|
 | `rust/src/lib.rs` | `GET`/`POST /api/bcp008`, the event list, the devices list and the start |
-| `rust/src/gen.rs` | The GENERATOR: the monitor set, the buckets, the forces, and the asks |
+| `rust/src/generator.rs` | The GENERATOR: the monitor set, the buckets, the forces, and the asks |
 | `rust/src/sample.rs` | The generator's reading of the Tap: flows, router, modules and link |
 | `rust/src/dead.rs` | The dead transmitters: the watch of the plugins' flows, the DEAD event and the clearing |
 | `rust/src/status.rs` | The BCP-008 rules of one monitor (no I/O) |
