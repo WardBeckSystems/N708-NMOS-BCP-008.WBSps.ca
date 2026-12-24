@@ -165,9 +165,9 @@ export class Bcp008View {
     const pages = Math.max(1, Math.ceil(total / PER));
     if (this.page[kind] >= pages) this.page[kind] = pages - 1;
     const page = this.page[kind];
-    return pages > 1 ? `<button type="button" class="dv-btn" data-b8-act="page" data-kind="${kind}" data-step="-1" ${page ? '' : 'disabled'}>BACK</button>
+    return pages > 1 ? `<button type="button" class="wbs-key dv-btn" data-b8-act="page" data-kind="${kind}" data-step="-1" ${page ? '' : 'disabled'}>BACK</button>
       <span>${page * PER + 1}–${Math.min(total, page * PER + PER)} / ${total}</span>
-      <button type="button" class="dv-btn" data-b8-act="page" data-kind="${kind}" data-step="1" ${page + 1 < pages ? '' : 'disabled'}>NEXT</button>` : '';
+      <button type="button" class="wbs-key dv-btn" data-b8-act="page" data-kind="${kind}" data-step="1" ${page + 1 < pages ? '' : 'disabled'}>NEXT</button>` : '';
   }
 
   /** Gives the HTML (HyperText Markup Language) of one row: the name, the second line and the traffic light. Why: both modules use the same row. */
@@ -180,7 +180,7 @@ export class Bcp008View {
   private domain(name: string, status: unknown, message: unknown, count: unknown, force: string | null, held: boolean): string {
     const keys = force === null ? '' : `<span class="b8-force">${[3, 2, 1, 0].map((keyStatus) =>
       `<button type="button" class="b8-fkey" data-b8-act="force" data-domain="${name}" data-status="${keyStatus}" data-s="${keyStatus}" aria-pressed="${held && Number(status) === keyStatus}" title="Hold ${name} at ${WORD[keyStatus]}"></button>`).join('')}
-      <button type="button" class="dv-btn b8-live" data-b8-act="force" data-domain="${name}" data-status="" ${held ? '' : 'disabled'} title="Back to its reading">LIVE</button></span>`;
+      <button type="button" class="wbs-key dv-btn b8-live" data-b8-act="force" data-domain="${name}" data-status="" ${held ? '' : 'disabled'} title="Back to its reading">LIVE</button></span>`;
     return `<div class="b8-dom">${light(status, true)}<span class="b8-dname">${escapeHtml(name.toUpperCase())}${count ? ` <b>${escapeHtml(count)}</b>` : ''}</span>${keys}
       <span class="b8-msg">${escapeHtml(message ?? '')}</span></div>`;
   }
@@ -208,12 +208,12 @@ export class Bcp008View {
     const generator = reply.generator ?? {}, counts = generator.counts ?? {};
     const list = this.generatorMonitors();
     const forcedAny = (generator.monitors ?? []).some((monitor: any) => monitor.forced?.length);
-    head('gen').innerHTML = `<div class="nmos-group"><button type="button" class="dv-btn" data-b8-act="group" data-step="-1" aria-label="Before">‹</button>
+    head('gen').innerHTML = `<div class="nmos-group"><button type="button" class="wbs-key dv-btn" data-b8-act="group" data-step="-1" aria-label="Before">‹</button>
         <span>${this.group === 'racks' ? 'BUCKETS' : escapeHtml(this.group.toUpperCase())} · ${counts[this.group] ?? 0}</span>
-        <button type="button" class="dv-btn" data-b8-act="group" data-step="1" aria-label="After">›</button></div>
-      <div class="b8-keys"><button type="button" class="dv-key" data-b8-act="delay" title="statusReportingDelay of every monitor (click: next)">DELAY ${escapeHtml(generator.delay ?? 3)} s</button>
-        <button type="button" class="dv-key" data-b8-act="reset" title="ResetCountersAndMessages on every monitor">RESET</button>
-        ${forcedAny ? '<button type="button" class="dv-key b8-warn" data-b8-act="unforce" title="Every forced status back to its reading">ALL LIVE</button>' : ''}</div>`;
+        <button type="button" class="wbs-key dv-btn" data-b8-act="group" data-step="1" aria-label="After">›</button></div>
+      <div class="b8-keys"><button type="button" class="wbs-key dv-key" data-b8-act="delay" title="statusReportingDelay of every monitor (click: next)">DELAY ${escapeHtml(generator.delay ?? 3)} s</button>
+        <button type="button" class="wbs-key dv-key" data-b8-act="reset" title="ResetCountersAndMessages on every monitor">RESET</button>
+        ${forcedAny ? '<button type="button" class="wbs-key dv-key b8-warn" data-b8-act="unforce" title="Every forced status back to its reading">ALL LIVE</button>' : ''}</div>`;
     const generatorPage = this.page.gen;
     rows('gen').innerHTML = list.length
       ? list.slice(generatorPage * PER, generatorPage * PER + PER).map((monitor: any) => this.row(`data-b8-gen="${escapeHtml(monitor.key)}"`, this.openGenerator === monitor.key, monitor.props['3p1'] ?? 0,
@@ -252,7 +252,7 @@ export class Bcp008View {
       const domains = [this.domain('overall', properties['3p1'], properties['3p2'], null, null, false),
         ...(kind === 'status' ? [] : (kind === 'receiver' ? RECEIVER_DOMAINS : SENDER_DOMAINS).map((name) =>
           this.domain(name, properties[DOMAIN_PROPERTIES[name]![0]], properties[DOMAIN_PROPERTIES[name]![1]], properties[DOMAIN_PROPERTIES[name]![2]], null, false)))];
-      const reset = kind === 'status' ? '' : '<button type="button" class="dv-btn" data-b8-act="remote-reset" title="ResetCountersAndMessages on that device">RESET</button>';
+      const reset = kind === 'status' ? '' : '<button type="button" class="wbs-key dv-btn" data-b8-act="remote-reset" title="ResetCountersAndMessages on that device">RESET</button>';
       card('mon').innerHTML = `<div class="nmos-head">${escapeHtml(properties['1p6'] || openHeard.m.label || openHeard.m.role)} <span class="b8-tp">${escapeHtml(openHeard.device)} · oid ${openHeard.m.oid} · delay ${escapeHtml(properties['3p3'] ?? '?')} s</span> ${reset}</div>${domains.join('')}`;
     }
   }

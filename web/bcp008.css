@@ -30,7 +30,7 @@
   background: var(--wbs-strip, #f4f1e6); color: var(--wbs-strip-ink, #111); border: 1px solid var(--wbs-strip-edge, #9a968a);
   font: 600 0.58rem/1.35 ui-monospace, monospace;
 }
-.b8-card .nmos-head .dv-btn { float: right; padding: 0 5px; color: var(--wbs-strip-ink, #111); border-color: var(--wbs-strip-edge, #9a968a); }
+.b8-card .nmos-head .dv-btn { float: right; }
 .b8-tp { font-weight: 500; color: var(--wbs-strip-sub, #444); overflow-wrap: anywhere; }
 .b8-dom { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 2px 6px; padding: 2px 0; border-bottom: 1px solid var(--wbs-strip-rule, #d2cdbd); }
 .b8-dname { font-weight: 800; }
