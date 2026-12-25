@@ -7,7 +7,7 @@
 | **N708 NMOS BCP-008 Status Monitor** | EVERY STATUS HEARD ON NMOS | [#discovery-6](https://xtm.wbsps.ca/#discovery-6) | new module | [wbs-bcp008](https://github.com/WardBeckSystems/N708-NMOS-BCP-008.WBSps.ca/tree/main/rust/src) |
 <!-- /made:top -->
 
-**N708** is the NMOS BCP-008 module of the Ward-Beck console. It holds the AMWA **NMOS BCP-008** traffic-light status of the Ward-Beck Audio Tap
+**N708** is the NMOS BCP-008 module of the Ward-Beck console. It holds the AMWA (Advanced Media Workflow Association) **NMOS (Networked Media Open Specifications) BCP-008** traffic-light status of the Ward-Beck Audio Tap
 ([BCP-008-01](https://specs.amwa.tv/bcp-008-01/latest/) receivers, [BCP-008-02](https://specs.amwa.tv/bcp-008-02/latest/)
 senders), as two modules: BCP-008 GENERATOR and BCP-008 MONITOR. Both show N708 at the top right.
 
@@ -141,30 +141,30 @@ Crate [`wbs-bcp008`](https://github.com/WardBeckSystems/N708-NMOS-BCP-008.WBSps.
 | `struct Watch` (`dead`) | The watch: the flows with no writer since a time, and the dead ones (flow id → what died). |
 | `fn watch() -> MutexGuard<'static, Watch>` (`dead`) | Gives the watch, locked. |
 | `fn look(&mut self, base: &Path, now: f64) -> Vec<Dead>` (`dead`, `Watch`) | Looks at each plugin flow under `base` once. |
-| `fn list() -> Value` (`dead`) | Gives the dead transmitters as JSON, the newest first. |
+| `fn list() -> Value` (`dead`) | Gives the dead transmitters as JSON (JavaScript Object Notation), the newest first. |
 | `fn reset(id: &str)` (`dead`) | Forgets the dead transmitter `id` ("*": each one): its red light goes out. |
 | `fn start()` (`dead`) | Starts the thread of the watch. |
-| `struct Rack` (`gen`) | A bucket that an XTM page shows, as the page reported it. |
-| `struct Mon` (`gen`) | One monitor of the generator: what it watches and its rules' state. |
-| `fn json(&self, forced: &[String]) -> Value` (`gen`, `Mon`) | Gives the monitor as JSON: key, group, role, label, classId, touchpoints, props, lights, active, forced. |
-| `fn touchpoints(&self) -> Value` (`gen`, `Mon`) | Gives the BCP-008 touchpoints: the IS-04 resource that the monitor watches, or none. |
-| `struct Gen` (`gen`) | The generator: its monitors, the buckets, the forces and the settings. |
-| `fn gen_try() -> Option<MutexGuard<'static, Gen>>` (`gen`) | Gives the generator, but only when no other thread holds it. |
-| `fn gen() -> MutexGuard<'static, Gen>` (`gen`) | Gives the generator, locked. |
-| `fn uuid(name: &str) -> String` (`gen`) | Gives a stable UUID (version 5 layout) from a name. |
-| `fn want()` (`gen`) | Records an ask: the face or a controller's IS-12 session looks. |
-| `fn start()` (`gen`) | Starts the sampler thread: one reading each second while asked, then the rules. |
-| `fn forced_of(&self, key: &str) -> Vec<String>` (`gen`, `Gen`) | Gives the forced domains of a monitor. |
-| `fn list(&self) -> Vec<Value>` (`gen`, `Gen`) | Gives each monitor as JSON. |
-| `fn monitors() -> Vec<Value>` (`gen`) | Gives each monitor now (the last reading). |
-| `fn monitor(key: &str) -> Value` (`gen`) | Gives one monitor's properties and touchpoints, or null. |
+| `struct Rack` (`generator`) | A bucket that an XTM page shows, as the page reported it. |
+| `struct Monitor` (`generator`) | One monitor of the generator: what it watches and its rules' state. |
+| `fn json(&self, forced: &[String]) -> Value` (`generator`, `Monitor`) | Gives the monitor as JSON (JavaScript Object Notation): key, group, role, label, classId, touchpoints, `props` (the properties), lights, active, forced. |
+| `fn touchpoints(&self) -> Value` (`generator`, `Monitor`) | Gives the BCP-008 touchpoints: the IS-04 resource that the monitor watches, or none. |
+| `struct Generator` (`generator`) | The generator: its monitors, the buckets, the forces and the settings. |
+| `fn generator_try() -> Option<MutexGuard<'static, Generator>>` (`generator`) | Gives the generator, but only when no other thread holds it. |
+| `fn generator() -> MutexGuard<'static, Generator>` (`generator`) | Gives the generator, locked. |
+| `fn uuid(name: &str) -> String` (`generator`) | Gives a stable UUID (Universally Unique Identifier, version 5 layout) from a name. |
+| `fn want()` (`generator`) | Records an ask: the face or a controller's IS-12 session looks. |
+| `fn start()` (`generator`) | Starts the sampler thread: one reading each second while asked, then the rules. |
+| `fn forced_of(&self, key: &str) -> Vec<String>` (`generator`, `Generator`) | Gives the forced domains of a monitor. |
+| `fn list(&self) -> Vec<Value>` (`generator`, `Generator`) | Gives each monitor as JSON. |
+| `fn monitors() -> Vec<Value>` (`generator`) | Gives each monitor now (the last reading). |
+| `fn monitor(key: &str) -> Value` (`generator`) | Gives one monitor's properties and touchpoints, or null. |
 | `fn plug()` (`plugin`) | Registers the BCP-008 plugin. |
 | `const INACTIVE: u8 = 0` (`status`) | Status 0: Inactive in NcOverallStatus, NcConnectionStatus, NcTransmissionStatus, NcStreamStatus and NcEssenceStatus; NotUsed in NcSynchronizationStatus. |
 | `const HEALTHY: u8 = 1` (`status`) | Status 1: Healthy (AllUp for the link). |
 | `const PARTIAL: u8 = 2` (`status`) | Status 2: PartiallyHealthy (SomeDown for the link). |
 | `const UNHEALTHY: u8 = 3` (`status`) | Status 3: Unhealthy (AllDown for the link). |
 | `enum Class` (`status`) | The kind of monitor: the class that IS-12 serves it as. |
-| `fn id(self) -> Value` (`status`, `Class`) | Gives the class id as JSON. |
+| `fn id(self) -> Value` (`status`, `Class`) | Gives the class id as JSON (JavaScript Object Notation). |
 | `fn domains(self) -> [&'static str; 4]` (`status`, `Class`) | Gives the names of the domains, in property order (4p1 link, 4p4, 4p7 sync, 4p11). |
 | `struct Reading` (`status`) | A reading: a status and its message. |
 | `fn new(status: u8, message: impl Into<Option<String>>) -> Reading` (`status`, `Reading`) | Gives a reading. |
@@ -177,7 +177,7 @@ Crate [`wbs-bcp008`](https://github.com/WardBeckSystems/N708-NMOS-BCP-008.WBSps.
 | `fn step(&mut self, raw: &Raw, now: f64)` (`status`, `Machine`) | Takes a reading at `now` (seconds): activation, deactivation, each domain, then the overall status. |
 | `fn lost_counters(&self) -> Value` (`status`, `Machine`) | Gives the lost packet counters (receiver) or transmission error counters (sender). |
 | `fn late_counters(&self) -> Value` (`status`, `Machine`) | Gives the late packet counters. |
-| `fn props(&self) -> Map<String, Value>` (`status`, `Machine`) | Gives the properties by id ("3p1" …), as IS-12 serves them. |
+| `fn properties(&self) -> Map<String, Value>` (`status`, `Machine`) | Gives the properties by id ("3p1" …), as IS-12 serves them. |
 | `fn lights(&self) -> Value` (`status`, `Machine`) | Gives the traffic lights by name: {overall, link, connection\|transmission, sync, stream\|essence}, each {status, message, counter}. |
 | `struct Remote` (`watch`) | One IS-12 control that the monitor heard: its state and its monitors. |
 | `fn ask()` (`watch`) | Records an ask (the face shows). |
@@ -221,14 +221,14 @@ The example [rust/examples/use_it.rs](rust/examples/use_it.rs):
 use wbs_bcp008::status::{Class, Machine, Raw, Reading, HEALTHY, UNHEALTHY};
 
 fn main() {
-    let mut m = Machine::new(Class::Receiver, 3, true); // statusReportingDelay 3 s, counters reset on activation
+    let mut machine = Machine::new(Class::Receiver, 3, true); // statusReportingDelay 3 seconds, counters reset on activation
     let mut raw = Raw { active: true, domains: std::array::from_fn(|_| Reading::ok()), ..Default::default() };
-    m.step(&raw, 0.0);
-    assert_eq!(m.props()["3p1"], HEALTHY); // 3p1: overallStatus
+    machine.step(&raw, 0.0);
+    assert_eq!(machine.properties()["3p1"], HEALTHY); // 3p1: overallStatus
     raw.domains[3] = Reading::new(UNHEALTHY, "no stream".to_string());
-    m.step(&raw, 10.0); // after the delay a worse status shows at once
-    assert_eq!(m.props()["3p1"], UNHEALTHY);
-    println!("{}", m.lights());
+    machine.step(&raw, 10.0); // after the delay a worse status shows at once
+    assert_eq!(machine.properties()["3p1"], UNHEALTHY);
+    println!("{}", machine.lights());
 }
 ```
 
@@ -319,13 +319,20 @@ Tap's own node. It walks each one and keeps open the controls that hold a status
 
 ## API (on the Tap, `localhost:8467`)
 
-    GET  /api/bcp008                 {generator: {delay, counts, monitors}, monitor: {devices, looked, states}, events}
+    GET  /api/bcp008                 {generator: {delay, ready, counts, monitors, href}, monitor: {devices, looked, states}, events}
     GET  /api/bcp008/dead            the dead transmitters: {dead: [{id, label, at}]}
     GET  /api/bcp008/monitors        the generator's monitors (NMOS IS-12 builds its objects from them)
     GET  /api/bcp008/monitor?key=    one: {props: {"3p1": …}, touchpoints}
     POST /api/bcp008  {"delay": s} | {"set": {key, id: "3p3"|"4p14", value}} | {"call": {key, method}}
                       | {"reset": key | "*"} | {"force": {key, domain, status: 0-3 | null, message?}} | {"unforce": true}
                       | {"rack": {slot, name, modules, alarms}} | {"remote_reset": {href, oid}}
+
+`delay` is 0 … 3600 seconds. `href` is the IS-12 address of the monitors. `WBS_IS12_PORT` changes its port (9014).
+
+```sh
+curl -s localhost:8467/api/bcp008 -d '{"delay":3}'
+curl -s localhost:8467/api/bcp008 -d '{"reset":"*"}'
+```
 
 The Tap keeps the delays and the autoReset settings in `bcp008.json` beside its log (`WBS_BCP008_FILE` sets another
 path). It does not keep the forces.
@@ -376,6 +383,22 @@ console receivers and senders are read-only on IS-05 (Discovery's node). Thus th
 
 The face imports the NMOS list parts (`esc`) through the XTM shell (`src/modules/nmos.ts`), not from
 NMOS-IS-04.WBSps.ca.
+
+## MIDI 2.0
+
+The MIDI (Musical Instrument Digital Interface) 2.0 profile is a draft: [midi/README.md](midi/README.md) and
+[midi/profile.json](midi/profile.json). `tools/midi2_profiles.py` writes these files. Do not edit them by hand.
+The profile publishes no parameters. Use IS-12 or the API above.
+
+## Install and deploy
+
+- **Audio Tap:** this repository is the submodule `modules/NMOS-BCP-008.WBSps.ca` of the
+  [Ward-Beck Audio Tap](https://github.com/WardBeckSystems/Ward-Beck-Audio-Tap). The crate is `wbs-bcp008`. In the Tap's
+  folder, run `git submodule update --init modules/NMOS-BCP-008.WBSps.ca`. Then run `cargo build --release`.
+- **Run from source (Linux):** run `bash linux/run.sh` in the Tap's folder.
+- **Install the Tap:** obey the "Quick Start" steps in the Tap's README.
+- **XTM (Ward-Beck XTM console):** this repository is the submodule `NMOS-BCP-008.WBSps.ca`. Run `npm run build` in the XTM. The
+  XTM maintainer publishes the site with `./deploy.sh`.
 
 ## Licence
 
