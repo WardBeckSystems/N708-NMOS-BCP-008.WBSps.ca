@@ -48,3 +48,10 @@ asked.
 6. Close the page. Make sure that the bucket goes dark (Inactive) 30 s later.
 
 Last test by hand: not recorded.
+
+## Loss of lock (XTM.WBSps.ca#280)
+
+1. Run the Tap on a host whose time service holds the clock on a PTP (Precision Time Protocol) grandmaster.
+2. Open NMOS BCP-008. Make sure that the CLOCK monitor is green and that each sender shows the grandmaster as its
+   source.
+3. Disconnect the grandmaster. In 15 s or less, make sure that the sync lamp of CLOCK and of each sender is red.

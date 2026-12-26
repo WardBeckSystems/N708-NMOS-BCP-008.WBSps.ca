@@ -19,8 +19,12 @@
 //!   an NcStatusMonitor. Unhealthy with alarms on half its modules or more, PartiallyHealthy with fewer. Inactive 30 s
 //!   after the last report of the page.
 //!
-//! Link: the host's network interface is up (AllUp) or down (AllDown). External sync: NotUsed (the MXL clock is the
-//! house clock: this Tap is the source, "internal"). A FORCE (POST {"force"}) holds any domain of any monitor at a
+//! - clock: the clock of the node, an NcStatusMonitor. Active after a lock to a PTP (Precision Time Protocol)
+//!   grandmaster. Unhealthy on a loss of lock.
+//!
+//! Link: the host's network interface is up (AllUp) or down (AllDown). External sync of receivers and senders: NotUsed
+//! ("internal") until this node locks to a PTP grandmaster, then Healthy with the grandmaster as the source, and
+//! Unhealthy on a loss of lock. A FORCE (POST {"force"}) holds any domain of any monitor at a
 //! status, so that the generator is a test source for controllers.
 //!
 //! This file holds the monitor set and the rules' input. sample.rs reads the Tap. Used by lib.rs (the API (Application Programming Interface)),

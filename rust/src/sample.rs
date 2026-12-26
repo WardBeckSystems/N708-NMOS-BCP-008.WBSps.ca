@@ -64,6 +64,20 @@ fn clock(time: f64) -> String {
     format!("{:02}:{:02}:{:02} UTC", seconds / 3600, seconds / 60 % 60, seconds % 60)
 }
 
+/// Gives the external synchronization reading and its source, from the clock status of this node.
+///
+/// Why: BCP-008 tells a loss of lock in this domain. A node that was never locked to a PTP (Precision Time Protocol)
+/// grandmaster uses no external synchronization: NotUsed, and the source is "internal".
+fn synchronization(status: &Value) -> (Reading, String) {
+    let grandmaster = || status["grandmaster"].as_str().unwrap_or("internal").to_string();
+    let message = status["message"].as_str().unwrap_or("");
+    match status["state"].as_str() {
+        Some("locked") => (Reading::ok(), grandmaster()),
+        Some("lost") => (Reading::new(UNHEALTHY, Some(format!("loss of lock: {message}"))), grandmaster()),
+        _ => (Reading::new(INACTIVE, None), "internal".to_string()),
+    }
+}
+
 /// Gives the link reading: the carrier of the host's interface. Why: each receiver and sender has a link domain.
 fn link() -> Reading {
     let Some(name) = interface() else { return Reading::new(HEALTHY, None) };
@@ -200,8 +214,14 @@ impl Sampler {
         }
         self.seen.retain(|flow, _| flows.contains(flow));
         let link = link();
-        let sync = Reading::new(INACTIVE, None);
+        let (sync, sync_source) = synchronization(&services::aoip().clock_status());
         let mut entries: Vec<Entry> = Vec::new();
+        // The clock of the node: a monitor of its own, so that a loss of lock shows with no flow at all.
+        entries.push((
+            "clock:node".into(), "modules", "node-clock".into(), "CLOCK".into(), sync_source.clone(),
+            Some(("node", uuid(&format!("wbs-tap-node:{host}")))), Class::Status,
+            Raw { active: sync.status != INACTIVE, domains: [Reading::ok(), sync.clone(), Reading::new(INACTIVE, None), Reading::ok()], ..Default::default() },
+        ));
 
         // Receivers: the router's destinations.
         for output in &outputs {
@@ -238,7 +258,7 @@ impl Sampler {
             entries.push((
                 format!("rx:{flow}"), "receivers", format!("rx-{}", role(flow)), label, sub,
                 Some(("receiver", uuid(&format!("wbs-console-receiver:{host}:{flow}")))), Class::Receiver,
-                Raw { active: !inputs.is_empty(), domains: [link.clone(), connection, sync.clone(), stream], sync_source: Some("internal".into()), lost, late: Vec::new() },
+                Raw { active: !inputs.is_empty(), domains: [link.clone(), connection, sync.clone(), stream], sync_source: Some(sync_source.clone()), lost, late: Vec::new() },
             ));
         }
 
@@ -259,7 +279,7 @@ impl Sampler {
             entries.push((
                 format!("tx:{flow}"), "senders", format!("tx-{}", role(flow)), self.label(flow), sub,
                 Some(("sender", uuid(&format!("wbs-console-sender:{host}:{flow}")))), Class::Sender,
-                Raw { active, domains: [link.clone(), Reading::ok(), sync.clone(), essence], sync_source: Some("internal".into()),
+                Raw { active, domains: [link.clone(), Reading::ok(), sync.clone(), essence], sync_source: Some(sync_source.clone()),
                       lost: vec![("stops".into(), seen.stops)], late: Vec::new() },
             ));
         }
@@ -270,7 +290,7 @@ impl Sampler {
             entries.push((
                 format!("tx:{id}"), "senders", format!("tx-{}", role(id)), dead.label.clone(), "dead".into(),
                 Some(("sender", uuid(&format!("wbs-console-sender:{host}:{id}")))), Class::Sender,
-                Raw { active: true, domains: [link.clone(), Reading::ok(), sync.clone(), gone], sync_source: Some("internal".into()), ..Default::default() },
+                Raw { active: true, domains: [link.clone(), Reading::ok(), sync.clone(), gone], sync_source: Some(sync_source.clone()), ..Default::default() },
             ));
         }
 
@@ -302,10 +322,27 @@ impl Sampler {
             entries.push((
                 format!("mod:{name}"), "modules", role(name), name.to_uppercase(), format!("{}/{} on", on.len(), devices.len()),
                 Some(("device", uuid(&format!("wbs-is12-device:{host}:{name}")))), Class::Status,
-                Raw { active: !on.is_empty(), domains: [Reading::ok(), reading, sync.clone(), Reading::ok()], ..Default::default() },
+                Raw { active: !on.is_empty(), domains: [Reading::ok(), reading, Reading::new(INACTIVE, None), Reading::ok()], ..Default::default() },
             ));
         }
         self.modules = modules;
         entries
+    }
+}
+
+/// The unit test of the synchronization reading.
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn only_a_loss_of_lock_is_unhealthy() {
+        let reading = |state: &str| synchronization(&json!({"state": state, "grandmaster": "aa-bb", "message": "grandmaster aa-bb is not heard"}));
+        assert_eq!(reading("locked"), (Reading::ok(), "aa-bb".to_string()));
+        assert_eq!(reading("lost").0.status, UNHEALTHY);
+        assert_eq!(reading("lost").0.message.as_deref(), Some("loss of lock: grandmaster aa-bb is not heard"));
+        assert_eq!(reading("unlocked"), (Reading::new(INACTIVE, None), "internal".to_string()));
+        assert_eq!(synchronization(&Value::Null).0.status, INACTIVE);
     }
 }

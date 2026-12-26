@@ -278,8 +278,10 @@ One status monitor for each of these:
 | modules | Each Tap module (touchpoint: its IS-12 device) | NcStatusMonitor `[1, 2, 2]` | A device of it is on | The flows that its devices write and read |
 | racks | The rack that each XTM page has on screen (`web/rack-report.ts`) | NcStatusMonitor | The page reported in the last 30 s | The dot alarms that show |
 
-- Link: the carrier of the host's interface. External sync: NotUsed, source `internal` (the MXL clock is the house
-  clock).
+- Link: the carrier of the host's interface. External sync of receivers and senders: NotUsed, source `internal`, until
+  the node locks to a PTP (Precision Time Protocol) grandmaster; then Healthy with the grandmaster as the source, and
+  Unhealthy on a loss of lock.
+- A CLOCK monitor in the modules group shows the clock of the node: active after a lock, red on a loss of lock.
 - The rules are BCP-008's own (`rust/src/status.rs`):
   - On activation, the status is Healthy. A worse status waits for `statusReportingDelay` (3 s).
   - After that, a worse status shows at once. A better status shows only after the delay.
