@@ -59,3 +59,11 @@ Last test by hand: not recorded.
 2. Open NMOS BCP-008. Make sure that the CLOCK monitor is green and that each sender shows the grandmaster as its
    source.
 3. Disconnect the grandmaster. In 15 s or less, make sure that the sync lamp of CLOCK and of each sender is red.
+
+## Test this repository alone
+
+A clone of this repository is enough: the shared crates come from git. On Linux, first install `libasound2-dev libudev-dev pkg-config`.
+
+```sh
+cargo test --locked --manifest-path rust/Cargo.toml
+```

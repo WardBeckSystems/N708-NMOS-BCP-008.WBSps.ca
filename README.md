@@ -402,6 +402,14 @@ The profile publishes no parameters. Use IS-12 or the API above.
 - **XTM (Ward-Beck XTM console):** this repository is the submodule `NMOS-BCP-008.WBSps.ca`. Run `npm run build` in the XTM. The
   XTM maintainer publishes the site with `./deploy.sh`.
 
+## Test this repository alone
+
+A clone of this repository is enough: the shared crates come from git. On Linux, first install `libasound2-dev libudev-dev pkg-config`.
+
+```sh
+cargo test --locked --manifest-path rust/Cargo.toml
+```
+
 ## Licence
 
 Licensed under the Apache License 2.0 (see LICENSE and NOTICE). © 2016 Tony Kuzub, contributor and maintainer.
