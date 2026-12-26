@@ -77,6 +77,17 @@ Open the XTM at [#discovery-6](https://xtm.wbsps.ca/#discovery-6). The [Ward-Bec
 
 Without the Tap, each module shows **NO TAP**.
 
+## The rack report
+
+Each XTM page tells the Tap on the same computer which rack is on screen, so that the GENERATOR can give that rack a
+status. It is a `POST /api/bcp008` with `{"rack": {slot, name, modules, alarms}}`: the slot (A, or B in quadrants), the
+lit footer key, the number of modules that show and the dot alarms that show. The page sends it after a change, then
+again every 10 seconds, and never while it is hidden.
+
+It is on by default. To switch it off: **SETTINGS → CONSOLE → LINE → RACK REPORT**. The choice is kept in the browser
+(`localStorage` `xtm.rack-report`). With it off the page sends no rack report, and after 30 seconds the Tap sets that
+rack Inactive. The keys on the two BCP-008 modules still work.
+
 ## Ins and outs
 
 <!-- made:io -->

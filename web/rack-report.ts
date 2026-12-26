@@ -14,6 +14,9 @@
  * does not answer, the page tries again a minute later. The POST goes through the local network gate
  * (src/core/local-network.ts), so a public page that may not call this machine sends nothing.
  *
+ * The user can switch the report off in SETTINGS (CONSOLE, LINE: RACK REPORT). It is on by default and the choice is
+ * kept in this browser (localStorage `xtm.rack-report`). Off: nothing is sent, and the TAP sets the rack Inactive.
+ *
  * Why a separate file: the rack report runs on each page from the start, not only when the BCP-008 face shows.
  * Used by index.ts (re-exported) and src/app.ts (startRackReport()).
  */
@@ -29,6 +32,8 @@ const SETTLE_MILLISECONDS = 300;
 const AGAIN_MILLISECONDS = 10000;
 /** The time (milliseconds) that the page sends nothing after the TAP did not answer. */
 const QUIET_MILLISECONDS = 60000;
+/** The storage key of the SETTINGS choice. Why: the choice stays for the next visit. */
+const STORE = 'xtm.rack-report';
 
 /** The watched modules and alarms: the unsubscribe of each. Why: an element that left the page is not watched again. */
 const watching = new Map<Element, () => void>();
@@ -79,6 +84,27 @@ function rack(slot: 'A' | 'B'): Record<string, unknown> | null {
   return { slot, name, modules, alarms };
 }
 
+/**
+ * Connects the SETTINGS check box, and gives a function that says whether the report is on. `changed` runs after a
+ * change.
+ *
+ * Why: the user can stop the report. It is on unless the user switched it off.
+ */
+function bindReportSwitch(changed: (on: boolean) => void): () => boolean {
+  let on = true;
+  try { on = localStorage.getItem(STORE) !== 'off'; } catch { /* storage blocked: on */ }
+  const checkbox = document.getElementById('chkRackReport') as HTMLInputElement | null;
+  if (checkbox) {
+    checkbox.checked = on;
+    checkbox.addEventListener('change', () => {
+      on = checkbox.checked;
+      try { localStorage.setItem(STORE, on ? 'on' : 'off'); } catch { /* storage blocked: kept until reload */ }
+      changed(on);
+    });
+  }
+  return () => on;
+}
+
 /** True after the first start. Why: the report must start only once. */
 let started = false;
 
@@ -92,6 +118,8 @@ export function startRackReport(): void {
   started = true;
   const last: Record<string, string> = {}, sent: Record<string, number> = {};
   let quietUntil = 0, timer = 0, owed = false;
+  /** Says whether the user has the report on. After a change the next look sends each slot again. */
+  const reportOn = bindReportSwitch(() => { for (const slot of ['A', 'B'] as const) delete last[slot]; soon(); });
   /** Sends one report. Why: the same POST for a new report and for one sent again. */
   const send = (reportText: string) => {
     fetch(`${DAEMON}/api/bcp008`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: reportText })
@@ -101,6 +129,7 @@ export function startRackReport(): void {
   /** Looks at the slots and sends each report that changed. Why: the one scan, after a change. */
   const look = () => {
     timer = 0;
+    if (!reportOn()) return;
     // hidden or quiet: the look is owed, and the keep-alive or the next show makes it
     if (document.hidden || Date.now() < quietUntil) { owed = true; return; }
     owed = false;
@@ -121,7 +150,7 @@ export function startRackReport(): void {
   document.addEventListener('visibilitychange', () => { if (!document.hidden) soon(); });
   // The keep-alive: the last report again, with no new scan (a look only when one is owed)
   window.setInterval(() => {
-    if (document.hidden || Date.now() < quietUntil) return;
+    if (!reportOn() || document.hidden || Date.now() < quietUntil) return;
     if (owed) look();
     for (const slot of ['A', 'B'] as const) {
       const reportText = last[slot];
