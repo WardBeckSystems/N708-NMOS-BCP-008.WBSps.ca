@@ -22,7 +22,7 @@
 
 import { ShownTimer } from '../../src/modules/visible-loop';
 import { registerApiHover, type ApiTarget } from '../../src/app/api-hover';
-import { esc as escapeHtml } from '../../src/modules/nmos';
+import { escapeMarkup } from '../../src/core/escape-markup';
 import { tapBase } from '../../src/core/tap-base';
 import { tell } from '../../src/app/ask';
 
@@ -173,8 +173,8 @@ export class Bcp008View {
 
   /** Gives the HTML (HyperText Markup Language) of one row: the name, the second line and the traffic light. Why: both modules use the same row. */
   private row(attribute: string, open: boolean, status: number, name: string, sub: string, forced = false): string {
-    return `<div class="dv-row b8-row${open ? ' dv-open' : ''}${status > 0 ? ' dv-live' : ''}${forced ? ' b8-forced' : ''}" ${attribute} title="${escapeHtml(`${name} · ${WORD[status] ?? status}${sub ? ` · ${sub}` : ''}`)}">
-      <span class="dv-strip"><span class="dv-name">${escapeHtml(name)}</span><span class="dv-sub">${escapeHtml(sub)}</span></span>${light(status).replace('b8-light', 'b8-light b8-tall')}</div>`;
+    return `<div class="dv-row b8-row${open ? ' dv-open' : ''}${status > 0 ? ' dv-live' : ''}${forced ? ' b8-forced' : ''}" ${attribute} title="${escapeMarkup(`${name} · ${WORD[status] ?? status}${sub ? ` · ${sub}` : ''}`)}">
+      <span class="dv-strip"><span class="dv-name">${escapeMarkup(name)}</span><span class="dv-sub">${escapeMarkup(sub)}</span></span>${light(status).replace('b8-light', 'b8-light b8-tall')}</div>`;
   }
 
   /** Gives one domain on the card: its light, name, message and counter, and the FORCE keys on the generator. Why: the card lists the domains. */
@@ -182,8 +182,8 @@ export class Bcp008View {
     const keys = force === null ? '' : `<span class="b8-force">${[3, 2, 1, 0].map((keyStatus) =>
       `<button type="button" class="b8-fkey" data-b8-act="force" data-domain="${name}" data-status="${keyStatus}" data-s="${keyStatus}" aria-pressed="${held && Number(status) === keyStatus}" title="Hold ${name} at ${WORD[keyStatus]}"></button>`).join('')}
       <button type="button" class="wbs-key dv-btn b8-live" data-b8-act="force" data-domain="${name}" data-status="" ${held ? '' : 'disabled'} title="Back to its reading">LIVE</button></span>`;
-    return `<div class="b8-dom">${light(status, true)}<span class="b8-dname">${escapeHtml(name.toUpperCase())}${count ? ` <b>${escapeHtml(count)}</b>` : ''}</span>${keys}
-      <span class="b8-msg">${escapeHtml(message ?? '')}</span></div>`;
+    return `<div class="b8-dom">${light(status, true)}<span class="b8-dname">${escapeMarkup(name.toUpperCase())}${count ? ` <b>${escapeMarkup(count)}</b>` : ''}</span>${keys}
+      <span class="b8-msg">${escapeMarkup(message ?? '')}</span></div>`;
   }
 
   /** Draws both modules, but only when what they show changed. Why: a redraw on each poll would close the hover cards. */
@@ -210,14 +210,14 @@ export class Bcp008View {
     const list = this.generatorMonitors();
     const forcedAny = (generator.monitors ?? []).some((monitor: any) => monitor.forced?.length);
     head('gen').innerHTML = `<div class="nmos-group"><button type="button" class="wbs-key dv-btn" data-b8-act="group" data-step="-1" aria-label="Before">‹</button>
-        <span>${this.group === 'racks' ? 'BUCKETS' : escapeHtml(this.group.toUpperCase())} · ${counts[this.group] ?? 0}</span>
+        <span>${this.group === 'racks' ? 'BUCKETS' : escapeMarkup(this.group.toUpperCase())} · ${counts[this.group] ?? 0}</span>
         <button type="button" class="wbs-key dv-btn" data-b8-act="group" data-step="1" aria-label="After">›</button></div>
-      <div class="b8-keys"><button type="button" class="wbs-key dv-key" data-b8-act="delay" title="statusReportingDelay of every monitor (click: next)">DELAY ${escapeHtml(generator.delay ?? 3)} s</button>
+      <div class="b8-keys"><button type="button" class="wbs-key dv-key" data-b8-act="delay" title="statusReportingDelay of every monitor (click: next)">DELAY ${escapeMarkup(generator.delay ?? 3)} s</button>
         <button type="button" class="wbs-key dv-key" data-b8-act="reset" title="ResetCountersAndMessages on every monitor">RESET</button>
         ${forcedAny ? '<button type="button" class="wbs-key dv-key b8-warn" data-b8-act="unforce" title="Every forced status back to its reading">ALL LIVE</button>' : ''}</div>`;
     const generatorPage = this.page.gen;
     rows('gen').innerHTML = list.length
-      ? list.slice(generatorPage * PER, generatorPage * PER + PER).map((monitor: any) => this.row(`data-b8-gen="${escapeHtml(monitor.key)}"`, this.openGenerator === monitor.key, monitor.props['3p1'] ?? 0,
+      ? list.slice(generatorPage * PER, generatorPage * PER + PER).map((monitor: any) => this.row(`data-b8-gen="${escapeMarkup(monitor.key)}"`, this.openGenerator === monitor.key, monitor.props['3p1'] ?? 0,
           monitor.label, monitor.props['3p2'] || monitor.sub, (monitor.forced ?? []).length > 0)).join('')
       : `<div class="dv-empty">${generator.ready === false ? 'Reading…' : this.group === 'racks' ? 'No page has said' : 'None'}</div>`;
     pager('gen').innerHTML = this.pager('gen', list.length);
@@ -229,7 +229,7 @@ export class Bcp008View {
         : [this.domain('overall', lights.overall?.status, lights.overall?.message, lights.overall?.counter, null, false),
            ...(kind === 'receiver' ? RECEIVER_DOMAINS : SENDER_DOMAINS).map((name) => this.domain(name, lights[name]?.status, lights[name]?.message, lights[name]?.counter, name, held(name)))];
       const touchpoint = openGenerated.touchpoints?.[0]?.resource;
-      card('gen').innerHTML = `<div class="nmos-head">${escapeHtml(openGenerated.label)}${touchpoint ? ` <span class="b8-tp">${escapeHtml(touchpoint.resourceType)} ${escapeHtml(touchpoint.id)}</span>` : ''}</div>${domains.join('')}`;
+      card('gen').innerHTML = `<div class="nmos-head">${escapeMarkup(openGenerated.label)}${touchpoint ? ` <span class="b8-tp">${escapeMarkup(touchpoint.resourceType)} ${escapeMarkup(touchpoint.id)}</span>` : ''}</div>${domains.join('')}`;
     }
 
     // ---- MONITOR ----
@@ -237,12 +237,12 @@ export class Bcp008View {
     const heard = this.heard();
     const liveDevices = (monitor.devices ?? []).filter((device: any) => device.state === 'live').length;
     const failedDevices = (monitor.devices ?? []).filter((device: any) => device.state === 'error');
-    head('mon').innerHTML = `<div class="nmos-mode" title="${escapeHtml(failedDevices.map((device: any) => `${device.label}: ${device.error}`).join('\n'))}">${heard.length} HEARD · ${liveDevices} DEVICE${liveDevices === 1 ? '' : 'S'} · ${monitor.looked ?? 0} LOOKED${failedDevices.length ? ` · ${failedDevices.length} ERR` : ''}</div>`;
+    head('mon').innerHTML = `<div class="nmos-mode" title="${escapeMarkup(failedDevices.map((device: any) => `${device.label}: ${device.error}`).join('\n'))}">${heard.length} HEARD · ${liveDevices} DEVICE${liveDevices === 1 ? '' : 'S'} · ${monitor.looked ?? 0} LOOKED${failedDevices.length ? ` · ${failedDevices.length} ERR` : ''}</div>`;
     const monitorPage = this.page.mon;
     rows('mon').innerHTML = heard.length
       ? heard.slice(monitorPage * PER, monitorPage * PER + PER).map((entry: any) => {
           const id = `${entry.href}|${entry.m.oid}`, properties = entry.m.props ?? {};
-          return this.row(`data-b8-mon="${escapeHtml(id)}"`, this.openMonitor === id, properties['3p1'] ?? 0, properties['1p6'] || entry.m.label || entry.m.role, properties['3p2'] || entry.device);
+          return this.row(`data-b8-mon="${escapeMarkup(id)}"`, this.openMonitor === id, properties['3p1'] ?? 0, properties['1p6'] || entry.m.label || entry.m.role, properties['3p2'] || entry.device);
         }).join('')
       : `<div class="dv-empty">${(monitor.looked ?? 0) ? 'No BCP-008 monitors heard' : 'Listening…'}</div>`;
     pager('mon').innerHTML = this.pager('mon', heard.length);
@@ -254,7 +254,7 @@ export class Bcp008View {
         ...(kind === 'status' ? [] : (kind === 'receiver' ? RECEIVER_DOMAINS : SENDER_DOMAINS).map((name) =>
           this.domain(name, properties[DOMAIN_PROPERTIES[name]![0]], properties[DOMAIN_PROPERTIES[name]![1]], properties[DOMAIN_PROPERTIES[name]![2]], null, false)))];
       const reset = kind === 'status' ? '' : '<button type="button" class="wbs-key dv-btn" data-b8-act="remote-reset" title="ResetCountersAndMessages on that device">RESET</button>';
-      card('mon').innerHTML = `<div class="nmos-head">${escapeHtml(properties['1p6'] || openHeard.m.label || openHeard.m.role)} <span class="b8-tp">${escapeHtml(openHeard.device)} · oid ${openHeard.m.oid} · delay ${escapeHtml(properties['3p3'] ?? '?')} s</span> ${reset}</div>${domains.join('')}`;
+      card('mon').innerHTML = `<div class="nmos-head">${escapeMarkup(properties['1p6'] || openHeard.m.label || openHeard.m.role)} <span class="b8-tp">${escapeMarkup(openHeard.device)} · oid ${openHeard.m.oid} · delay ${escapeMarkup(properties['3p3'] ?? '?')} s</span> ${reset}</div>${domains.join('')}`;
     }
   }
 
