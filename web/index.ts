@@ -24,6 +24,7 @@ import { ShownTimer } from '../../src/modules/visible-loop';
 import { registerApiHover, type ApiTarget } from '../../src/app/api-hover';
 import { esc as escapeHtml } from '../../src/modules/nmos';
 import { tapBase } from '../../src/core/tap-base';
+import { tell } from '../../src/app/ask';
 
 export { startRackReport } from './rack-report';
 
@@ -112,7 +113,7 @@ export class Bcp008View {
   private post(body: unknown): void {
     fetch(`${DAEMON}/api/bcp008`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
       .then((response) => response.json())
-      .then((reply) => { if (reply?.error) alert(reply.error); else if (reply?.generator) { this.reply = reply; this.key = ''; this.render(); } else this.poll(); })
+      .then((reply) => { if (reply?.error) void tell(reply.error); else if (reply?.generator) { this.reply = reply; this.key = ''; this.render(); } else this.poll(); })
       .catch(() => {});
   }
 
