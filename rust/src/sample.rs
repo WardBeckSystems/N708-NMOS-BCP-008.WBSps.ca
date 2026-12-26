@@ -114,7 +114,9 @@ impl Sampler {
     fn heads(&mut self, ids: &[String], now: f64) {
         let media_exchange = services::mxl();
         for id in ids {
-            let head = media_exchange.write_head(id).map(|write_head| write_head as u64).or_else(|| media_exchange.write_index(id));
+            // A look only: a monitor of every flow wants no ring and keeps no writer at work. A plain read here made
+            // each listed flow and started each place (Ward-Beck-Audio-Tap#38).
+            let head = wbs_mxl::facts_only(|| media_exchange.write_head(id).map(|write_head| write_head as u64).or_else(|| media_exchange.write_index(id)));
             let seen = self.seen.entry(id.clone()).or_insert_with(|| Seen { moved: now, ..Default::default() });
             let first = !std::mem::replace(&mut seen.looked, true);
             match head {
