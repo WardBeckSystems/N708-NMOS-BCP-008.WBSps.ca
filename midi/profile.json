@@ -31,9 +31,242 @@
       "resources": [
         "ResourceList",
         "DeviceInfo",
-        "State"
+        "State",
+        "X-Blocks"
       ],
-      "parameters": []
+      "parameters": [],
+      "blocks": [
+        {
+          "name": "N708-GENERATOR/api",
+          "label": "HTTP API",
+          "role": "input",
+          "parameters": []
+        },
+        {
+          "name": "N708-GENERATOR/ask",
+          "label": "WANT GATE",
+          "role": "switch",
+          "parameters": []
+        },
+        {
+          "name": "N708-GENERATOR/sample",
+          "label": "TAP SAMPLER",
+          "role": "detector",
+          "parameters": []
+        },
+        {
+          "name": "N708-GENERATOR/dead",
+          "label": "DEAD WRITERS",
+          "role": "detector",
+          "parameters": []
+        },
+        {
+          "name": "N708-GENERATOR/racks",
+          "label": "RACK REPORTS",
+          "role": "store",
+          "parameters": []
+        },
+        {
+          "name": "N708-GENERATOR/force",
+          "label": "FORCE",
+          "role": "switch",
+          "parameters": []
+        },
+        {
+          "name": "N708-GENERATOR/rules",
+          "label": "BCP-008 RULES",
+          "role": "processor",
+          "parameters": []
+        },
+        {
+          "name": "N708-GENERATOR/monitors",
+          "label": "MONITOR SET",
+          "role": "store",
+          "parameters": []
+        },
+        {
+          "name": "N708-GENERATOR/settings",
+          "label": "SAVED SETTINGS",
+          "role": "store",
+          "parameters": []
+        },
+        {
+          "name": "N708-GENERATOR/events",
+          "label": "EVENT LOG",
+          "role": "store",
+          "parameters": []
+        },
+        {
+          "name": "N708-GENERATOR/reply",
+          "label": "STATUS JSON",
+          "role": "output",
+          "parameters": []
+        },
+        {
+          "name": "N708-MONITOR/api",
+          "label": "HTTP API",
+          "role": "input",
+          "parameters": []
+        },
+        {
+          "name": "N708-MONITOR/looker",
+          "label": "LOOKER",
+          "role": "control",
+          "parameters": []
+        },
+        {
+          "name": "N708-MONITOR/client",
+          "label": "IS-12 CLIENT",
+          "role": "input",
+          "parameters": []
+        },
+        {
+          "name": "N708-MONITOR/walk",
+          "label": "DEVICE WALK",
+          "role": "processor",
+          "parameters": []
+        },
+        {
+          "name": "N708-MONITOR/subscribe",
+          "label": "SUBSCRIPTION",
+          "role": "processor",
+          "parameters": []
+        },
+        {
+          "name": "N708-MONITOR/store",
+          "label": "HEARD MONITORS",
+          "role": "store",
+          "parameters": []
+        },
+        {
+          "name": "N708-MONITOR/reply",
+          "label": "STATUS JSON",
+          "role": "output",
+          "parameters": []
+        }
+      ],
+      "connections": [
+        {
+          "source": "N708-GENERATOR/sample",
+          "destination": "N708-GENERATOR/force",
+          "control": false
+        },
+        {
+          "source": "N708-GENERATOR/dead",
+          "destination": "N708-GENERATOR/sample",
+          "control": false
+        },
+        {
+          "source": "N708-GENERATOR/racks",
+          "destination": "N708-GENERATOR/force",
+          "control": false
+        },
+        {
+          "source": "N708-GENERATOR/force",
+          "destination": "N708-GENERATOR/rules",
+          "control": false
+        },
+        {
+          "source": "N708-GENERATOR/rules",
+          "destination": "N708-GENERATOR/monitors",
+          "control": false
+        },
+        {
+          "source": "N708-GENERATOR/monitors",
+          "destination": "N708-GENERATOR/reply",
+          "control": false
+        },
+        {
+          "source": "N708-GENERATOR/events",
+          "destination": "N708-GENERATOR/reply",
+          "control": false
+        },
+        {
+          "source": "N708-GENERATOR/api",
+          "destination": "N708-GENERATOR/racks",
+          "control": false
+        },
+        {
+          "source": "N708-GENERATOR/api",
+          "destination": "N708-GENERATOR/ask",
+          "control": true
+        },
+        {
+          "source": "N708-GENERATOR/ask",
+          "destination": "N708-GENERATOR/sample",
+          "control": true
+        },
+        {
+          "source": "N708-GENERATOR/api",
+          "destination": "N708-GENERATOR/force",
+          "control": true
+        },
+        {
+          "source": "N708-GENERATOR/api",
+          "destination": "N708-GENERATOR/rules",
+          "control": true
+        },
+        {
+          "source": "N708-GENERATOR/api",
+          "destination": "N708-GENERATOR/settings",
+          "control": true
+        },
+        {
+          "source": "N708-GENERATOR/settings",
+          "destination": "N708-GENERATOR/rules",
+          "control": true
+        },
+        {
+          "source": "N708-GENERATOR/api",
+          "destination": "N708-GENERATOR/dead",
+          "control": true
+        },
+        {
+          "source": "N708-GENERATOR/dead",
+          "destination": "N708-GENERATOR/events",
+          "control": true
+        },
+        {
+          "source": "N708-GENERATOR/api",
+          "destination": "N708-GENERATOR/events",
+          "control": true
+        },
+        {
+          "source": "N708-MONITOR/client",
+          "destination": "N708-MONITOR/walk",
+          "control": false
+        },
+        {
+          "source": "N708-MONITOR/walk",
+          "destination": "N708-MONITOR/subscribe",
+          "control": false
+        },
+        {
+          "source": "N708-MONITOR/subscribe",
+          "destination": "N708-MONITOR/store",
+          "control": false
+        },
+        {
+          "source": "N708-MONITOR/store",
+          "destination": "N708-MONITOR/reply",
+          "control": false
+        },
+        {
+          "source": "N708-MONITOR/api",
+          "destination": "N708-MONITOR/looker",
+          "control": true
+        },
+        {
+          "source": "N708-MONITOR/looker",
+          "destination": "N708-MONITOR/client",
+          "control": true
+        },
+        {
+          "source": "N708-MONITOR/api",
+          "destination": "N708-MONITOR/client",
+          "control": true
+        }
+      ]
     }
   ]
 }

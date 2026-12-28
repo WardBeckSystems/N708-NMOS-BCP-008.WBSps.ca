@@ -1,0 +1,269 @@
+{"format": 1, "devices": [
+{
+ "device": "N708-GENERATOR",
+ "title": "NMOS BCP-008 Status Generator",
+ "plugin": "bcp008",
+ "source": [
+  "rust/src/plugin.rs",
+  "rust/src/lib.rs",
+  "rust/src/generator.rs",
+  "rust/src/sample.rs",
+  "rust/src/status.rs",
+  "rust/src/dead.rs",
+  "rust/src/store.rs",
+  "midi/profile.json"
+ ],
+ "blocks": [
+  {
+   "id": "api",
+   "label": "HTTP API",
+   "role": "input",
+   "does": "GET /api/bcp008, /monitors, /monitor?key=, /dead; POST delay (0 to 3600 s), set, call, reset, force, unforce, rack",
+   "parameters": []
+  },
+  {
+   "id": "ask",
+   "label": "WANT GATE",
+   "role": "switch",
+   "does": "Sampler runs only for 20 s after the last ask; off screen it keeps no history",
+   "parameters": []
+  },
+  {
+   "id": "sample",
+   "label": "TAP SAMPLER",
+   "role": "detector",
+   "does": "Each 1 s: router destinations, MXL flow heads (stopped after 1 s), modules (every 10 s), PTP clock, interface state",
+   "parameters": []
+  },
+  {
+   "id": "dead",
+   "label": "DEAD WRITERS",
+   "role": "detector",
+   "does": "Each 2 s: a plugin flow with no writer lock for 5 s is removed and shown red until written again or reset",
+   "parameters": []
+  },
+  {
+   "id": "racks",
+   "label": "RACK REPORTS",
+   "role": "store",
+   "does": "Rack on screen as each XTM page reports it; at most 32 alarms; inactive after 30 s",
+   "parameters": []
+  },
+  {
+   "id": "force",
+   "label": "FORCE",
+   "role": "switch",
+   "does": "Holds any domain of any monitor at status 0 to 3 (not saved)",
+   "parameters": []
+  },
+  {
+   "id": "rules",
+   "label": "BCP-008 RULES",
+   "role": "processor",
+   "does": "Activation, reporting delay (default 3 s), worse at once, better after the delay, transition counters, overall = worst domain",
+   "parameters": []
+  },
+  {
+   "id": "monitors",
+   "label": "MONITOR SET",
+   "role": "store",
+   "does": "One monitor per receiver, sender, module, rack and node clock: properties 3p1 to 4p14, IS-04 touchpoints",
+   "parameters": []
+  },
+  {
+   "id": "settings",
+   "label": "SAVED SETTINGS",
+   "role": "store",
+   "does": "bcp008.json: delays and autoResetCountersAndMessages",
+   "parameters": []
+  },
+  {
+   "id": "events",
+   "label": "EVENT LOG",
+   "role": "store",
+   "does": "Last 60 events, also written to the log",
+   "parameters": []
+  },
+  {
+   "id": "reply",
+   "label": "STATUS JSON",
+   "role": "output",
+   "does": "Monitors, counts, events; served as IS-12 objects by NMOS IS-12 on :9014 (WBS_IS12_PORT)",
+   "parameters": []
+  }
+ ],
+ "connections": [
+  [
+   "sample",
+   "force"
+  ],
+  [
+   "dead",
+   "sample"
+  ],
+  [
+   "racks",
+   "force"
+  ],
+  [
+   "force",
+   "rules"
+  ],
+  [
+   "rules",
+   "monitors"
+  ],
+  [
+   "monitors",
+   "reply"
+  ],
+  [
+   "events",
+   "reply"
+  ],
+  [
+   "api",
+   "racks"
+  ],
+  [
+   "api",
+   "ask",
+   "control"
+  ],
+  [
+   "ask",
+   "sample",
+   "control"
+  ],
+  [
+   "api",
+   "force",
+   "control"
+  ],
+  [
+   "api",
+   "rules",
+   "control"
+  ],
+  [
+   "api",
+   "settings",
+   "control"
+  ],
+  [
+   "settings",
+   "rules",
+   "control"
+  ],
+  [
+   "api",
+   "dead",
+   "control"
+  ],
+  [
+   "dead",
+   "events",
+   "control"
+  ],
+  [
+   "api",
+   "events",
+   "control"
+  ]
+ ]
+},
+{
+ "device": "N708-MONITOR",
+ "title": "NMOS BCP-008 Status Monitor",
+ "plugin": "bcp008",
+ "source": [
+  "rust/src/plugin.rs",
+  "rust/src/lib.rs",
+  "rust/src/watch.rs"
+ ],
+ "blocks": [
+  {
+   "id": "api",
+   "label": "HTTP API",
+   "role": "input",
+   "does": "GET /api/bcp008 (the ask); POST {remote_reset: href, oid}",
+   "parameters": []
+  },
+  {
+   "id": "looker",
+   "label": "LOOKER",
+   "role": "control",
+   "does": "Each 2 s while asked: takes the IS-12 controls from GET /api/is12; at most 48 open; a failed or empty one is tried again after 60 s",
+   "parameters": []
+  },
+  {
+   "id": "client",
+   "label": "IS-12 CLIENT",
+   "role": "input",
+   "does": "ws:// only (no wss://); 3 s connect, 10 s per command group, closes 20 s after the last ask",
+   "parameters": []
+  },
+  {
+   "id": "walk",
+   "label": "DEVICE WALK",
+   "role": "processor",
+   "does": "GetMemberDescriptors(recurse); keeps NcStatusMonitor classes [1,2,2]; reads properties in groups of 500",
+   "parameters": []
+  },
+  {
+   "id": "subscribe",
+   "label": "SUBSCRIPTION",
+   "role": "processor",
+   "does": "Subscribes to monitors and their blocks; walks again when a block's members change; no polling of values",
+   "parameters": []
+  },
+  {
+   "id": "store",
+   "label": "HEARD MONITORS",
+   "role": "store",
+   "does": "Per control URL: state, monitors, properties, notification count",
+   "parameters": []
+  },
+  {
+   "id": "reply",
+   "label": "STATUS JSON",
+   "role": "output",
+   "does": "Devices with monitors, live lights and counts of controls by state",
+   "parameters": []
+  }
+ ],
+ "connections": [
+  [
+   "client",
+   "walk"
+  ],
+  [
+   "walk",
+   "subscribe"
+  ],
+  [
+   "subscribe",
+   "store"
+  ],
+  [
+   "store",
+   "reply"
+  ],
+  [
+   "api",
+   "looker",
+   "control"
+  ],
+  [
+   "looker",
+   "client",
+   "control"
+  ],
+  [
+   "api",
+   "client",
+   "control"
+  ]
+ ]
+}
+]}

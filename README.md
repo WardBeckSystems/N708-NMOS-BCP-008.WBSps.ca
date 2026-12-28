@@ -1,5 +1,66 @@
 # NMOS BCP-008 (N708): traffic-light status
 
+<!-- made:blocks -->
+## Block diagrams
+
+Solid lines: audio or data. Dotted lines: side chain or control. What each block does: [BLOCKS.md](BLOCKS.md).
+
+### N708-GENERATOR NMOS BCP-008 Status Generator
+
+```mermaid
+flowchart LR
+    N708_GENERATOR__api(["HTTP API"])
+    N708_GENERATOR__ask{{"WANT GATE"}}
+    N708_GENERATOR__sample>"TAP SAMPLER"]
+    N708_GENERATOR__dead>"DEAD WRITERS"]
+    N708_GENERATOR__racks[("RACK REPORTS")]
+    N708_GENERATOR__force{{"FORCE"}}
+    N708_GENERATOR__rules["BCP-008 RULES"]
+    N708_GENERATOR__monitors[("MONITOR SET")]
+    N708_GENERATOR__settings[("SAVED SETTINGS")]
+    N708_GENERATOR__events[("EVENT LOG")]
+    N708_GENERATOR__reply(["STATUS JSON"])
+    N708_GENERATOR__sample --> N708_GENERATOR__force
+    N708_GENERATOR__dead --> N708_GENERATOR__sample
+    N708_GENERATOR__racks --> N708_GENERATOR__force
+    N708_GENERATOR__force --> N708_GENERATOR__rules
+    N708_GENERATOR__rules --> N708_GENERATOR__monitors
+    N708_GENERATOR__monitors --> N708_GENERATOR__reply
+    N708_GENERATOR__events --> N708_GENERATOR__reply
+    N708_GENERATOR__api --> N708_GENERATOR__racks
+    N708_GENERATOR__api -.-> N708_GENERATOR__ask
+    N708_GENERATOR__ask -.-> N708_GENERATOR__sample
+    N708_GENERATOR__api -.-> N708_GENERATOR__force
+    N708_GENERATOR__api -.-> N708_GENERATOR__rules
+    N708_GENERATOR__api -.-> N708_GENERATOR__settings
+    N708_GENERATOR__settings -.-> N708_GENERATOR__rules
+    N708_GENERATOR__api -.-> N708_GENERATOR__dead
+    N708_GENERATOR__dead -.-> N708_GENERATOR__events
+    N708_GENERATOR__api -.-> N708_GENERATOR__events
+```
+
+### N708-MONITOR NMOS BCP-008 Status Monitor
+
+```mermaid
+flowchart LR
+    N708_MONITOR__api(["HTTP API"])
+    N708_MONITOR__looker[["LOOKER"]]
+    N708_MONITOR__client(["IS-12 CLIENT"])
+    N708_MONITOR__walk["DEVICE WALK"]
+    N708_MONITOR__subscribe["SUBSCRIPTION"]
+    N708_MONITOR__store[("HEARD MONITORS")]
+    N708_MONITOR__reply(["STATUS JSON"])
+    N708_MONITOR__client --> N708_MONITOR__walk
+    N708_MONITOR__walk --> N708_MONITOR__subscribe
+    N708_MONITOR__subscribe --> N708_MONITOR__store
+    N708_MONITOR__store --> N708_MONITOR__reply
+    N708_MONITOR__api -.-> N708_MONITOR__looker
+    N708_MONITOR__looker -.-> N708_MONITOR__client
+    N708_MONITOR__api -.-> N708_MONITOR__client
+```
+
+<!-- /made:blocks -->
+
 <!-- made:top -->
 | Module | What it does | Live module | Archive document | Core code |
 |---|---|---|---|---|
