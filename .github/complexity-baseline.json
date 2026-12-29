@@ -1,0 +1,5 @@
+{
+ "clippy::cognitive_complexity | rust/src/sample.rs | gather": [
+  29
+ ]
+}
