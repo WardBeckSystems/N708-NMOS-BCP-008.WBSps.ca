@@ -79,6 +79,130 @@ senders), as two modules: BCP-008 GENERATOR and BCP-008 MONITOR. Both show N708 
 
 A traffic light: **red** Unhealthy, **yellow** PartiallyHealthy, **green** Healthy, **dark** Inactive (or NotUsed).
 
+## Manual
+
+<!-- made:manual -->
+The same manual is in the console: put the pointer on the module and press **?**.
+
+### N708 NMOS BCP-008 Status Generator
+
+#### What it is for
+
+This module gives a traffic light to each receiver, sender and module of the Audio Tap, and to each bucket on screen. Use it to find a fault fast, or to send a test status to a monitoring system.
+
+#### How it works
+
+The Audio Tap reads its own router, flows and modules once a second and applies the rules of BCP-008. BCP-008 is the status standard of NMOS (Networked Media Open Specifications). Red is unhealthy, yellow is partly healthy, green is healthy and dark is inactive. A worse status shows at once. A better status shows only after the DELAY. A controller reads the same lights over NMOS IS-12, at ws://\<computer>:9014/x-nmos/ncp/v1.0/bcp008.
+
+#### On the face
+
+| No. | Control | What it does |
+|---|---|---|
+| 1 | **‹ and ›** | Step through the groups: RECEIVERS, SENDERS, MODULES and BUCKETS. The words between them show the group and its number of monitors. |
+| 2 | **DELAY** | Sets the time that a better status must stay before it shows. Each push goes to the next value: 0, 1, 2, 3, 5, 10 or 30 s. It starts at 3 s. |
+| 3 | **RESET** | Clears the counters and the messages of all monitors. It also puts out the red light of a dead sender. |
+| 4 | **ALL LIVE** | Shown only while a status is forced. Releases all forced statuses. |
+| 5 | **List** | Shows 8 monitors on a page, the worst first. Each line has a name, the cause or the source, and a traffic light. Push a line to open its card, and push it again to close the card. |
+| 6 | **BACK and NEXT** | Shown when a group has more than 8 monitors. Turn the pages of the list. |
+| 7 | **Card** | Shows each part of the open monitor with its light, its message and its counter. A receiver has LINK, CONNECTION, SYNC and STREAM. A sender has LINK, TRANSMISSION, SYNC and ESSENCE. A module or bucket has only OVERALL. |
+| 8 | **Lamp keys** | On the card of an open line. Hold one part at a status: red, yellow, green or dark. This is a forced status, for a test. |
+| 9 | **LIVE** | On the card of an open line. Releases the forced status of that part. The light then shows the real reading. |
+
+#### How to find what is wrong in the Tap
+
+1. Step with › to RECEIVERS.
+2. Look at the first line. The worst status is at the top.
+3. Push the line to open its card.
+4. Read the message beside the red or yellow light.
+5. Do the same for SENDERS and MODULES.
+
+**Result:** The message names the input or flow that stopped.
+
+#### How to test the alarm of a monitoring system
+
+1. Connect the controller to ws://\<computer>:9014/x-nmos/ncp/v1.0/bcp008.
+2. Step with › to the group that you want.
+3. Push a line to open its card.
+4. Push the red lamp key of one part.
+5. Make sure that the controller shows the alarm.
+6. Push LIVE to release the status.
+
+**Result:** The controller shows unhealthy, and then the real status again.
+
+#### How to start a new count of faults
+
+1. Push RESET.
+2. Let the system run for the time that you want to check.
+3. Open the card of a line.
+4. Read the number beside each part.
+
+**Result:** The number tells how often that part became worse since the RESET.
+
+#### If something is wrong
+
+| What you see or hear | Why | What to do |
+|---|---|---|
+| The module shows NO TAP. | The Audio Tap does not run on this computer. | Start the Ward-Beck Audio Tap on this computer. If you do not have it, push the NO TAP screen to download it. |
+| A light stays yellow or red after the repair. | A better status waits for the DELAY. | Wait for the time that DELAY shows. For a dead sender, push RESET or start its program again. |
+| A light does not agree with the sound. | A status is forced. | Push ALL LIVE. |
+| A flow stopped, but its sender is dark and not red. | Nothing in the Tap reads that flow, so its stop is not a fault. | Look at the program or module that makes the flow, if you need it. |
+| BUCKETS shows “No page has said”. | The console does not report the bucket on screen. | Set RACK REPORT on in SETTINGS, on the CONSOLE page. |
+
+#### Good to know
+
+- The Tap does not keep forced statuses after a restart. It keeps the DELAY.
+- A sender is dead when its program stopped without closing its flow. The Tap then clears the flow, and the red light stays.
+
+### N708 NMOS BCP-008 Status Monitor
+
+#### What it is for
+
+This module shows the status of the receivers, senders and modules of all devices on the network that support BCP-008. Use it to see the health of other equipment in one list.
+
+#### How it works
+
+The Audio Tap opens each device that NMOS IS-12 (Device Control and Monitoring) found, and also its own. It looks for status monitors in the device and asks for each change. The lights then follow the device at once. The Tap closes the devices 20 s after this module leaves the screen.
+
+#### On the face
+
+| No. | Control | What it does |
+|---|---|---|
+| 1 | **Count screen** | Shows how many monitors were HEARD, on how many DEVICES, and how many controls the Tap LOOKED at. ERR counts the devices that failed. Hold the pointer on the screen to read the cause. |
+| 2 | **List** | Shows 8 monitors on a page, the worst first. Each line has the name, the message or device, and a traffic light. Push a line to open its card. |
+| 3 | **BACK and NEXT** | Shown when more than 8 monitors are heard. Turn the pages of the list. |
+| 4 | **Card** | Shows the device, the object number, the delay and each part of the monitor with its light, message and counter. |
+| 5 | **RESET** | On the card of an open receiver or sender. Tells the device to clear the counters and messages of this monitor. |
+
+#### How to check the health of another device
+
+1. Read the count screen, and wait until HEARD stops to increase.
+2. Find the name of the device in the list. Push NEXT if necessary.
+3. Push the line.
+4. Read the light and the message of each part on the card.
+
+**Result:** You know which part of the stream has the fault: link, connection, clock or content.
+
+#### How to clear the counters of a receiver
+
+1. Push the line of the receiver.
+2. Push RESET on its card.
+3. Look at the counters on the card.
+
+**Result:** The counters go away, and the device counts from zero.
+
+#### If something is wrong
+
+| What you see or hear | Why | What to do |
+|---|---|---|
+| The list shows “No BCP-008 monitors heard”. | The devices do not have BCP-008, or the Tap did not find them. | Look for the device in IS-12 HEARD on the NMOS IS-12 tab. Add its address in IS-12 NODE if it is not there. |
+| The count screen shows ERR. | A device refused the connection or gave no answer. | Hold the pointer on the count screen and read the cause. The Tap tries again after 1 min. |
+| The module shows NO TAP. | The Audio Tap does not run on this computer. | Start the Ward-Beck Audio Tap on this computer. If you do not have it, push the NO TAP screen to download it. |
+
+#### Good to know
+
+- A device with a wss:// address cannot be opened. Only ws:// works here.
+<!-- /made:manual -->
+
 ## Front
 
 <!-- made:front -->
