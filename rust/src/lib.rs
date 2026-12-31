@@ -91,11 +91,19 @@ fn is12_port() -> u16 {
     std::env::var("WBS_IS12_PORT").ok().and_then(|port| port.trim().parse().ok()).unwrap_or(9014)
 }
 
+/// The most forced statuses at once.
+const MOST_FORCED: usize = 256;
+/// The most racks on screen at once: one for each slot of each page.
+const MOST_RACKS: usize = 64;
+/// The most characters of a key, a name or a message in a request.
+const LONGEST_TEXT: usize = 200;
+
 /// Applies POST /api/bcp008: a delay, a Set, a method, a reset, a force, a rack report or a reset of a remote monitor.
 ///
 /// Why: the face, the pages' rack reports and NMOS IS-12 (Set and Invoke on the objects) all change the generator here.
 pub fn control(body: &Map<String, Value>) -> Result<Value, String> {
-    let text = |object: &Value, key: &str| object.get(key).and_then(|field| field.as_str()).map(String::from);
+    let short = |given: &str| given.chars().take(LONGEST_TEXT).collect::<String>();
+    let text = |object: &Value, key: &str| object.get(key).and_then(|field| field.as_str()).map(short);
     if let Some(delay) = body.get("delay") {
         let delay = delay.as_u64().filter(|seconds| *seconds <= 3600).ok_or("delay: seconds, 0 … 3600")? as u32;
         let mut generator = generator::generator();
@@ -162,7 +170,11 @@ pub fn control(body: &Map<String, Value>) -> Result<Value, String> {
         match request.get("status").and_then(|value| value.as_u64()) {
             Some(status) if status <= 3 => {
                 let message = text(request, "message").or_else(|| (status > 1).then(|| "forced by the BCP-008 generator".to_string()));
-                generator.forced.insert((key.clone(), domain.clone()), Reading::new(status as u8, message));
+                let place = (key.clone(), domain.clone());
+                if generator.forced.len() >= MOST_FORCED && !generator.forced.contains_key(&place) {
+                    return Err(format!("{MOST_FORCED} statuses are held: release one first"));
+                }
+                generator.forced.insert(place, Reading::new(status as u8, message));
                 drop(generator);
                 event(format!("{key} {domain} held at {status}"));
             }
@@ -184,11 +196,17 @@ pub fn control(body: &Map<String, Value>) -> Result<Value, String> {
             alarms: request
                 .get("alarms")
                 .and_then(|value| value.as_array())
-                .map(|alarms| alarms.iter().filter_map(|alarm| alarm.as_str().map(String::from)).take(32).collect())
+                .map(|alarms| alarms.iter().filter_map(|alarm| alarm.as_str().map(short)).take(32).collect())
                 .unwrap_or_default(),
             at: now_seconds(),
         };
-        generator::generator().racks.insert(slot, rack);
+        let mut generator = generator::generator();
+        if generator.racks.len() >= MOST_RACKS && !generator.racks.contains_key(&slot) {
+            // the rack that was not told for the longest time goes
+            let oldest = generator.racks.iter().min_by(|first, second| first.1.at.total_cmp(&second.1.at)).map(|(slot, _)| slot.clone());
+            oldest.and_then(|oldest| generator.racks.remove(&oldest));
+        }
+        generator.racks.insert(slot, rack);
         return Ok(json!({"ok": true}));
     } else if let Some(request) = body.get("remote_reset") {
         let href = text(request, "href").ok_or("remote_reset needs href")?;
@@ -235,4 +253,27 @@ pub fn start() {
     generator::start();
     watch::start();
     dead::start();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_racks_and_the_forced_statuses_have_a_limit() {
+        let send = |body: Value| control(body.as_object().unwrap());
+        let long = "n".repeat(5000);
+        for number in 0..MOST_RACKS + 10 {
+            send(json!({"rack": {"slot": format!("slot {number}"), "name": long, "modules": 3, "alarms": [long]}})).unwrap();
+        }
+        let refused = (0..MOST_FORCED + 10).filter(|number| send(json!({"force": {"key": format!("test {number}"), "status": 3, "message": long}})).is_err()).count();
+        assert_eq!(refused, 10);
+        assert!(send(json!({"force": {"key": "test 1", "status": 2}})).is_ok(), "one that is held can change");
+        let mut generator = generator::generator();
+        assert_eq!((generator.racks.len(), generator.forced.len()), (MOST_RACKS, MOST_FORCED));
+        let rack = &generator.racks[&format!("SLOT {}", MOST_RACKS + 9)];
+        assert_eq!((rack.name.len(), rack.alarms[0].len()), (LONGEST_TEXT, LONGEST_TEXT));
+        generator.racks.clear();
+        generator.forced.clear();
+    }
 }
