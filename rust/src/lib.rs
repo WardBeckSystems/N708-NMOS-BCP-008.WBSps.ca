@@ -41,7 +41,7 @@ pub(crate) use store::saved;
 use serde_json::{json, Map, Value};
 use std::collections::VecDeque;
 use std::sync::Mutex;
-use wbs_common::now_f64;
+use wbs_common::now_seconds;
 
 use status::Reading;
 use store::save;
@@ -53,9 +53,9 @@ static EVENTS: Mutex<VecDeque<(f64, String)>> = Mutex::new(VecDeque::new());
 ///
 /// Why: a change of delay, a reset or a force must show on the face.
 pub(crate) fn event(message: String) {
-    wbs_log::info("BCP-008", &message);
+    wbs_log::information("BCP-008", &message);
     let mut events = EVENTS.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-    events.push_back((now_f64(), message));
+    events.push_back((now_seconds(), message));
     while events.len() > 60 {
         events.pop_front();
     }
@@ -79,7 +79,7 @@ pub fn status() -> Value {
     let events: Vec<Value> =
         EVENTS.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).iter().map(|(time, message)| json!({"t": time, "msg": message})).collect();
     json!({
-        "generator": {"delay": delay, "ready": ready, "counts": counts, "monitors": monitors, "href": format!("ws://{}:{}/x-nmos/ncp/v1.0/bcp008", wbs_net::host_v4(), is12_port())},
+        "generator": {"delay": delay, "ready": ready, "counts": counts, "monitors": monitors, "href": format!("ws://{}:{}/x-nmos/ncp/v1.0/bcp008", wbs_net::host_ip_version_4(), is12_port())},
         "monitor": watch::status(),
         "events": events,
     })
@@ -186,7 +186,7 @@ pub fn control(body: &Map<String, Value>) -> Result<Value, String> {
                 .and_then(|value| value.as_array())
                 .map(|alarms| alarms.iter().filter_map(|alarm| alarm.as_str().map(String::from)).take(32).collect())
                 .unwrap_or_default(),
-            at: now_f64(),
+            at: now_seconds(),
         };
         generator::generator().racks.insert(slot, rack);
         return Ok(json!({"ok": true}));

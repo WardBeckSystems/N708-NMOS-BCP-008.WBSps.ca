@@ -202,7 +202,7 @@ pub fn start() {
                     sampler = Sampler::default();
                     continue;
                 }
-                let now = wbs_common::now_f64();
+                let now = wbs_common::now_seconds();
                 let entries = sampler.gather(now);
                 generator().apply(entries, now);
             }

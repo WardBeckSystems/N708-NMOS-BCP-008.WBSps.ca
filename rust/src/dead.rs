@@ -127,10 +127,10 @@ pub fn reset(id: &str) {
 /// Starts the thread of the watch. Why: lib.rs start() calls it once.
 pub fn start() {
     let _ = std::thread::Builder::new().name("bcp008-dead".into()).spawn(|| {
-        let base = wbs_common::shm_base();
+        let base = wbs_common::shared_memory_base();
         while !wbs_common::is_shutting_down() {
             std::thread::sleep(Duration::from_secs(LOOK_SECONDS));
-            let died = watch().look(Path::new(&base), wbs_common::now_f64());
+            let died = watch().look(Path::new(&base), wbs_common::now_seconds());
             for dead in died {
                 crate::event(format!("DEAD: {} (its writer is gone, the flow is cleared)", dead.label));
             }

@@ -100,7 +100,7 @@ fn looker() {
         }
         let Some(Ok(wbs_plugin::Reply::Json(_, bytes))) = wbs_plugin::route_get("/api/is12", "") else { continue };
         let is12_status: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
-        let now = wbs_common::now_f64();
+        let now = wbs_common::now_seconds();
         let endpoints = is12_status["receive"]["endpoints"].as_array().cloned().unwrap_or_default();
         let mut remotes_guard = remotes();
         let open = remotes_guard.values().filter(|remote| remote.commands.is_some() || remote.state == "connecting" || remote.state == "walking").count();
@@ -228,7 +228,7 @@ impl Connection {
             remote.notifications += 1;
             if let Some(monitor) = remote.monitors.get_mut(&(oid as u32)) {
                 monitor["props"][format!("{level}p{index}")] = notification["eventData"]["value"].clone();
-                monitor["changed"] = json!(wbs_common::now_f64());
+                monitor["changed"] = json!(wbs_common::now_seconds());
             }
         }
     }

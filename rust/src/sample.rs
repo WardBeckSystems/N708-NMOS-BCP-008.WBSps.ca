@@ -46,8 +46,8 @@ fn interface() -> Option<String> {
     static INTERFACE: OnceLock<Option<String>> = OnceLock::new();
     INTERFACE
         .get_or_init(|| {
-            let want = wbs_net::host_v4().to_string();
-            let output = wbs_common::run_cmd(&["ip", "-o", "-4", "addr", "show"], Duration::from_secs(3))?;
+            let want = wbs_net::host_ip_version_4().to_string();
+            let output = wbs_common::run_command(&["ip", "-o", "-4", "addr", "show"], Duration::from_secs(3))?;
             output.lines().find_map(|line| {
                 let words: Vec<&str> = line.split_whitespace().collect();
                 let inet_index = words.iter().position(|word| *word == "inet")?;
@@ -148,7 +148,7 @@ impl Sampler {
         if let Some(facts) = self.facts.get(id) {
             return facts.clone();
         }
-        let facts = services::mxl().flow_info(id).map(|flow| FlowFacts { label: flow.label, rate: flow.sample_rate, channels: flow.channel_count });
+        let facts = services::mxl().flow_information(id).map(|flow| FlowFacts { label: flow.label, rate: flow.sample_rate, channels: flow.channel_count });
         self.facts.insert(id.to_string(), facts.clone());
         facts
     }
