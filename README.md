@@ -229,21 +229,7 @@ Hold the model number N708 for 0.6 s: the board opens.
 <!-- made:use -->
 Open the XTM at [#discovery-6](https://xtm.wbsps.ca/#discovery-6). The [Ward-Beck Audio Tap](https://github.com/WardBeckSystems/Ward-Beck-Audio-Tap) must run on the same computer.
 
-**N708 NMOS BCP-008 Status Generator**
-
-1. PUSH › to pick a group.
-2. PUSH DELAY to set the wait in seconds.
-3. PUSH a line to open its card.
-4. PUSH a lamp key to force a status.
-5. PUSH LIVE to let it go.
-6. WATCH the light show the real status again.
-
-**N708 NMOS BCP-008 Status Monitor**
-
-1. WATCH HEARD count the lights it found.
-2. PUSH a line to open its card.
-3. PUSH RESET to clear its counters.
-4. WATCH the counters on the card go away.
+The steps of each job are in the [Manual](#manual).
 <!-- /made:use -->
 
 ## Controls
