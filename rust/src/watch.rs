@@ -49,6 +49,20 @@ pub struct Remote {
     commands: Option<Sender<Command>>,
 }
 
+impl Remote {
+    /// True when no client thread works on it.
+    fn idle(&self) -> bool {
+        matches!(self.state.as_str(), "" | "none" | "error" | "closed")
+    }
+}
+
+/// Removes the controls that are no longer in `endpoints`, but not one that a client thread still has open. Why: a
+/// node that comes with a new address each time must not fill the list.
+fn forget_gone(remotes: &mut BTreeMap<String, Remote>, endpoints: &[Value]) {
+    let listed: std::collections::HashSet<&str> = endpoints.iter().filter_map(|endpoint| endpoint["href"].as_str()).collect();
+    remotes.retain(|href, remote| listed.contains(href.as_str()) || !remote.idle());
+}
+
 /// Gives the controls heard, by URL (Uniform Resource Locator), locked. Why: the looker, the clients and the API
 /// (Application Programming Interface) share them.
 fn remotes() -> MutexGuard<'static, BTreeMap<String, Remote>> {
@@ -103,6 +117,7 @@ fn looker() {
         let now = wbs_common::now_seconds();
         let endpoints = is12_status["receive"]["endpoints"].as_array().cloned().unwrap_or_default();
         let mut remotes_guard = remotes();
+        forget_gone(&mut remotes_guard, &endpoints);
         let open = remotes_guard.values().filter(|remote| remote.commands.is_some() || remote.state == "connecting" || remote.state == "walking").count();
         let mut room = MAXIMUM_OPEN.saturating_sub(open);
         for endpoint in endpoints {
@@ -111,7 +126,7 @@ fn looker() {
             remote.label = endpoint["label"].as_str().unwrap_or(&href).to_string();
             remote.node = endpoint["node"].as_str().unwrap_or("").to_string();
             remote.mine = endpoint["mine"].as_bool().unwrap_or(false);
-            let idle = matches!(remote.state.as_str(), "" | "none" | "error" | "closed");
+            let idle = remote.idle();
             // This Tap's own generator: look again soon. Its monitors come with its first reading.
             let again = if remote.mine && href.ends_with("/bcp008") { 5.0 } else { AGAIN_SECONDS };
             if idle && room > 0 && (remote.state.is_empty() || remote.state == "closed" || now - remote.tried > again) {
@@ -389,4 +404,17 @@ pub fn status() -> Value {
 pub fn facts() -> (usize, usize, usize) {
     let remotes_guard = remotes();
     (remotes_guard.len(), remotes_guard.values().filter(|remote| remote.state == "live").count(), remotes_guard.values().map(|remote| remote.monitors.len()).sum())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_control_that_is_gone_is_forgotten() {
+        let remote = |state: &str| Remote { state: state.into(), ..Remote::default() };
+        let mut remotes = BTreeMap::from([("ws://a".to_string(), remote("none")), ("ws://b".to_string(), remote("error")), ("ws://c".to_string(), remote("live"))]);
+        forget_gone(&mut remotes, &[json!({"href": "ws://a"})]);
+        assert_eq!(remotes.keys().collect::<Vec<_>>(), ["ws://a", "ws://c"], "an open one goes after it closes");
+    }
 }
